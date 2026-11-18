@@ -208,12 +208,8 @@ struct SetupView: View {
                         Text(settings.folder).font(VPFont.caption).lineLimit(1).truncationMode(.middle)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Choose…") { chooseArchiveFolder() }.buttonStyle(.vpSecondary)
-                        Button("Show in Finder") {
-                            let url = settings.folderURL
-                            if FileManager.default.fileExists(atPath: url.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                        }
-                        .buttonStyle(.vpSecondary)
-                        .disabled(!FileManager.default.fileExists(atPath: settings.folderURL.path))
+                        Button("Show in Finder") { FolderPanel.show(settings.folder) }
+                            .buttonStyle(.vpSecondary)
                     }
                     if settings.enabled {
                         HStack(spacing: 8) {
@@ -239,19 +235,9 @@ struct SetupView: View {
     }
 
     private func chooseArchiveFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Use folder"
-        panel.message = "Where Voice Pipes saves a text copy of every run"
-        let current = app.store.archive.folderURL
-        panel.directoryURL = FileManager.default.fileExists(atPath: current.path) ? current : current.deletingLastPathComponent()
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        // Written with ~ when it's under your home folder, so config.toml reads well and travels between Macs.
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let path = url.path
-        app.store.archive.folder = path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+        if let chosen = FolderPanel.choose(current: app.store.archive.folder, message: "Where Voice Pipes saves a text copy of every run") {
+            app.store.archive.folder = chosen
+        }
     }
 
     private var appearanceSection: some View {

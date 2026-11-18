@@ -970,7 +970,7 @@ final class AppState {
             let script = VoiceoverScript(try text(of: payload))
             guard !script.tokens.isEmpty else { throw PipelineError.noText }
             guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { throw PipelineError.noMicrophone }
-            let directory = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
+            let directory = FolderPanel.url(folder.trimmingCharacters(in: .whitespaces).isEmpty ? TeleprompterOutput.defaultFolder : folder)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let stamp = Self.takeStamp.string(from: Date())
             let out = directory.appendingPathComponent("\(track.slug ?? "voiceover")-\(stamp).\(format)")
@@ -1126,7 +1126,7 @@ final class AppState {
         case .saveAudio(let folder, let format, let output):
             guard case .audio(let samples, let original) = payload else { throw PipelineError.expected(.audio) }
             let audio = original ?? OriginalAudio(samples: samples, sampleRate: AudioRecorder.sampleRate)
-            let directory = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
+            let directory = FolderPanel.url(folder.trimmingCharacters(in: .whitespaces).isEmpty ? AudioFileFormat.defaultFolder : folder)
             let stamp = Self.takeStamp.string(from: Date())
             let out = directory.appendingPathComponent("\(track.slug ?? "recording")-\(stamp).\(format.rawValue)")
             // Off the main thread: an hour of FLAC or an MP3 encode takes a while.

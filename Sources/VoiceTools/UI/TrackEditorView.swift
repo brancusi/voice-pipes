@@ -712,8 +712,9 @@ private struct StepConfigView: View {
                             options: [0, 3, 5].map { ($0, $0 == 0 ? "none" : "\($0) s") })
             }
             FieldLabel("Folder", help: "Where takes are saved, named after the track and the time.") {
-                VPTextField(TeleprompterOutput.defaultFolder, text: Binding { folder } set: { set(countdown, $0, format, output, input) })
-                    .focusKey("folder")
+                FolderField(placeholder: TeleprompterOutput.defaultFolder,
+                            folder: Binding { folder } set: { set(countdown, $0, format, output, input) },
+                            message: "Where Teleprompter takes are saved")
             }
             ConfigRow("Format") {
                 VPSegmented(selection: Binding { format } set: { set(countdown, folder, $0, output, input) },
@@ -732,15 +733,8 @@ private struct StepConfigView: View {
             Text("Saves what the microphone recorded, at the mic's own quality (mono). Add Transcribe after it to keep the words too.")
                 .font(VPFont.caption).foregroundStyle(Palette.fgMuted).fixedSize(horizontal: false, vertical: true)
             FieldLabel("Folder", help: "Where recordings are saved, named after the track and the time.") {
-                HStack(spacing: 8) {
-                    VPTextField(AudioFileFormat.defaultFolder, text: Binding { folder } set: { set($0, format, output) })
-                        .focusKey("folder")
-                    Button("Show") {
-                        let url = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
-                        if FileManager.default.fileExists(atPath: url.path) { NSWorkspace.shared.open(url) }
-                    }
-                    .buttonStyle(VPButtonStyle(kind: .secondary))
-                }
+                FolderField(placeholder: AudioFileFormat.defaultFolder, folder: Binding { folder } set: { set($0, format, output) },
+                            message: "Where Save audio puts recordings")
             }
             ConfigRow("Format") {
                 VPSegmented(selection: Binding { format } set: { set(folder, $0, output) },

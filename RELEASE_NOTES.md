@@ -1,5 +1,8 @@
 Voice Pipes (formerly Voice Tools): a menu bar app that runs tracks, hotkey-triggered pipelines for dictation and read-aloud.
 
+**1.21.1**
+- **Choose folders in Finder.** Every setting that names where files go, the Save audio and Teleprompter blocks' folders and the archive folder, now has **Choose…**, which opens Finder's folder window (you can make a new folder there), and **Show in Finder**. You can still type a path. A folder that doesn't exist yet says it will be made on the first save, and Show in Finder opens the nearest folder above it.
+
 **1.21.0**
 - **Save audio block: record straight to a file.** Put **Save audio** after a Microphone block and the track keeps what you recorded as a WAV, FLAC, M4A or MP3 file in a folder you choose (`~/Music/Voice Pipes` by default), named after the track and the time. It saves at your microphone's full quality, not the reduced copy used for transcription. Microphone + Save audio on its own is a quick recorder on a hotkey; add Transcribe after it to keep the recording and the words. It can also pass on the file's path instead, for a block that wants it. MP3 needs LAME or ffmpeg installed (`brew install lame`), because macOS doesn't include an MP3 encoder; the block says so if it's missing.
 
