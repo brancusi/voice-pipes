@@ -420,6 +420,9 @@ enum AgentsInstaller {
           goes along as a glossary unless `vocabulary = false`, and `{{vocabulary}}` places it), `template`, `http`.
         - Out: `paste`, `copy`, `speak` (`vp voices --model pocket`), `show-hud`, or `http` to post somewhere.
           Outputs pass their text on, so a track can paste and then post.
+        - Keep the recording: `save-audio` right after `microphone` (`format` = wav | flac | m4a | mp3, `folder`,
+          default "~/Music/Voice Pipes"). It passes the audio on, so `transcribe` can follow; `output = "path"`
+          passes the file's path as text instead. `microphone` + `save-audio` alone is a quick recorder.
         - Different handling for different input: `branch`. Jev answers your `question` about the text and picks a
           branch by its `when`; that branch's own steps run, then the track continues. Use it for how hard or long the
           text is, what it's about, its language, or whether it's a question or a note. A branch with no steps

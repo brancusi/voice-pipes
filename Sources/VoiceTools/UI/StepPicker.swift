@@ -33,6 +33,7 @@ extension StepKind {
         case .speak, .openRouterSpeech, .localSpeech: "Speak"
         case .showHUD: "Show in HUD"
         case .teleprompter: "Teleprompter"
+        case .saveAudio: "Save audio"
         }
     }
 
@@ -54,6 +55,7 @@ extension StepKind {
         case .speak, .openRouterSpeech, .localSpeech: "Read it aloud, on this Mac or in the cloud"
         case .showHUD: "Flashes it at the bottom of the screen"
         case .teleprompter: "Shows it as a script and records you reading it"
+        case .saveAudio: "Keeps the recording as a WAV, FLAC, M4A or MP3 file"
         }
     }
 }

@@ -286,9 +286,9 @@ extension AppState {
             begin()
             outcome = await runSteps(track, from: start, payload: .text(text))
         } else if case .microphone = track.steps[0].kind {
-            let samples = try await recordUntilSilence(label: track.name, track: track, args: args)
+            let (samples, original) = try await recordUntilSilence(label: track.name, track: track, args: args)
             begin()
-            outcome = await runSteps(track, from: 1, payload: .audio(samples))
+            outcome = await runSteps(track, from: 1, payload: .audio(samples, original: original))
         } else {
             begin()
             outcome = await runSteps(track, from: 0, payload: .none)
@@ -414,7 +414,7 @@ extension AppState {
     /// Records until you stop talking (or `max` seconds), then transcribes.
     private func agentListen(_ args: [String: Any]) async throws -> [String: Any] {
         try ensureIdle()
-        let samples = try await recordUntilSilence(label: "Listening (vp)", track: nil, args: args)
+        let (samples, _) = try await recordUntilSilence(label: "Listening (vp)", track: nil, args: args)
         let listening = run?.trackID
         // Whatever happens, the HUD doesn't stay on "processing".
         defer { if run?.trackID == listening { run = nil } }
@@ -439,7 +439,7 @@ extension AppState {
 
     /// The microphone until there's been speech and then `silence` seconds of quiet, or `max` seconds in all. The HUD
     /// shows REC meanwhile, like a hotkey recording.
-    private func recordUntilSilence(label: String, track: Track?, args: [String: Any]) async throws -> [Float] {
+    private func recordUntilSilence(label: String, track: Track?, args: [String: Any]) async throws -> ([Float], OriginalAudio?) {
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             throw AgentError("no_microphone", "Voice Pipes isn't allowed to use the microphone.", hint: "vp open setup")
         }
@@ -458,7 +458,8 @@ extension AppState {
             meter.add(level)
             Task { @MainActor in self?.run?.level = level }
         }
-        do { try recorder.start() } catch {
+        let keepOriginal = track?.allSteps.contains { if case .saveAudio = $0.kind { true } else { false } } ?? false
+        do { try recorder.start(keepOriginal: keepOriginal) } catch {
             run = nil
             throw AgentError("no_microphone", "Microphone unavailable: \(error.localizedDescription)")
         }
@@ -467,6 +468,7 @@ extension AppState {
             try? await Task.sleep(for: .milliseconds(100))
         }
         let samples = recorder.stop()
+        let original = recorder.takeOriginal()
         guard !agentCancelled else {
             run = nil
             throw AgentError("cancelled", "Stopped (vp stop or Esc).")
@@ -477,7 +479,7 @@ extension AppState {
             run = nil
             throw AgentError("no_speech", "Didn't hear anything.", hint: "Check the input device, or raise --max.")
         }
-        return samples
+        return (samples, original)
     }
 
     // MARK: Windows and what they show

@@ -6,7 +6,8 @@ import Observation
 /// What flows between steps at runtime.
 enum Payload {
     case none
-    case audio([Float])
+    /// 16 kHz mono for transcription, and the take at the microphone's own rate when there is one (Save audio).
+    case audio([Float], original: OriginalAudio? = nil)
     case text(String)
 
     var text: String? {
@@ -568,7 +569,7 @@ final class AppState {
             }
         }
         do {
-            try recorder.start()
+            try recorder.start(keepOriginal: track.allSteps.contains { if case .saveAudio = $0.kind { true } else { false } })
         } catch {
             show(failure: "Microphone unavailable: \(error.localizedDescription)", for: track)
             return
@@ -665,6 +666,7 @@ final class AppState {
         self.capture = nil
         endCaptureHotkeys()
         let samples = capture.recorder.stop()
+        let original = capture.recorder.takeOriginal()
         holdMusic(&captureHoldsMusic, false)
         run?.phase = .processing
         run?.processingStarted = Date()
@@ -688,7 +690,7 @@ final class AppState {
             setStepMs(1, Int(Date().timeIntervalSince(released) * 1000), for: capture.track)
             await runSteps(capture.track, from: 2, payload: .text(text), startedAt: released)
         } else {
-            await runSteps(capture.track, from: 1, payload: .audio(samples))
+            await runSteps(capture.track, from: 1, payload: .audio(samples, original: original))
         }
     }
 
@@ -784,6 +786,7 @@ final class AppState {
         let meter = UsageMeter()
         let t0 = Date()
         lastDecision = nil
+        lastStepNote = nil
         // Cloud transcription's title is the bare model id; say what the step is.
         var entry = RunRecord.LogEntry(title: Self.logTitle(step.kind), category: step.kind.category, depth: depth, ms: 0,
                                        input: Self.describe(payload), status: .ok, voice: Self.logVoice(step.kind))
@@ -797,6 +800,7 @@ final class AppState {
             if case .localSpeech = step.kind { entry.firstSoundMs = speaker.firstSoundMs }
             if case .openRouterSpeech = step.kind { entry.firstSoundMs = speaker.firstSoundMs }
             entry.decision = lastDecision
+            if let note = lastStepNote, entry.message == nil { entry.message = note }
             if owns(track) { run?.log.append(entry) }
         }
         do {
@@ -886,6 +890,8 @@ final class AppState {
 
     /// A Route's pick, for its log entry (set while it runs).
     @ObservationIgnored private var lastDecision: RunRecord.Decision?
+    /// A line a step leaves for its log entry (Save audio: where the file went).
+    @ObservationIgnored private var lastStepNote: String?
 
     /// Steps that ran before `runSteps` (the recording; streamed transcription; text handed over by `vp run`).
     private func prelude(_ track: Track, from start: Int, payload: Payload) -> [RunRecord.LogEntry] {
@@ -912,7 +918,7 @@ final class AppState {
     static func describe(_ payload: Payload) -> String? {
         switch payload {
         case .text(let text): text.count > 2000 ? String(text.prefix(2000)) + "…" : text
-        case .audio(let samples): String(format: "audio · %.1f s", Double(samples.count) / 16_000)
+        case .audio(let samples, _): String(format: "audio · %.1f s", Double(samples.count) / 16_000)
         case .none: nil
         }
     }
@@ -920,7 +926,8 @@ final class AppState {
     /// Runs on this Mac with no cloud call (logged as "on this Mac").
     static func runsOnThisMac(_ kind: StepKind) -> Bool {
         switch kind {
-        case .microphone, .text, .parakeet, .fixWords, .template, .paste, .copy, .speak, .localSpeech, .showHUD, .teleprompter: true
+        case .microphone, .text, .parakeet, .fixWords, .template, .paste, .copy, .speak, .localSpeech, .showHUD, .teleprompter,
+             .saveAudio: true
         case .openRouterSTT, .llm, .route, .branch, .http, .openRouterSpeech: false
         }
     }
@@ -982,11 +989,11 @@ final class AppState {
             throw PipelineError.noText
 
         case .parakeet:
-            guard case .audio(let samples) = payload else { throw PipelineError.expected(.audio) }
+            guard case .audio(let samples, _) = payload else { throw PipelineError.expected(.audio) }
             return .text(try await parakeet.transcribe(samples))
 
         case .openRouterSTT(let model):
-            guard case .audio(let samples) = payload else { throw PipelineError.expected(.audio) }
+            guard case .audio(let samples, _) = payload else { throw PipelineError.expected(.audio) }
             return .text(try await OpenRouterClient.shared.transcribe(wav: WAV.encode(samples), model: model))
 
         case .llm(let model, let prompt, _, let vocabulary):
@@ -1115,6 +1122,22 @@ final class AppState {
             defer { speakingTrack = nil }
             try await speaker.speakCloud(input, model: model, voice: voice, rate: rate, label: track.name)
             return .none
+
+        case .saveAudio(let folder, let format, let output):
+            guard case .audio(let samples, let original) = payload else { throw PipelineError.expected(.audio) }
+            let audio = original ?? OriginalAudio(samples: samples, sampleRate: AudioRecorder.sampleRate)
+            let directory = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
+            let stamp = Self.takeStamp.string(from: Date())
+            let out = directory.appendingPathComponent("\(track.slug ?? "recording")-\(stamp).\(format.rawValue)")
+            // Off the main thread: an hour of FLAC or an MP3 encode takes a while.
+            try await Task.detached {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try AudioFileWriter.write(audio.samples, sampleRate: audio.sampleRate, format: format, to: out)
+            }.value
+            lastStepNote = "saved \(out.path) · \(Int(audio.sampleRate / 1000)) kHz"
+            if owns(track) { run?.liveText = "Saved \(out.lastPathComponent)" }
+            emit(["event": "audio.saved", "track": track.slug ?? track.name, "path": out.path])
+            return output == .audio ? payload : .text(out.path)
 
         case .showHUD:
             let shown = try text(of: payload)

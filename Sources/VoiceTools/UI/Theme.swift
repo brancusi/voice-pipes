@@ -237,6 +237,7 @@ extension StepKind {
         case .localSpeech: "speaker.wave.2.bubble"
         case .showHUD: "rectangle.bottomthird.inset.filled"
         case .teleprompter: "text.below.photo"
+        case .saveAudio: "waveform.badge.plus"
         }
     }
 

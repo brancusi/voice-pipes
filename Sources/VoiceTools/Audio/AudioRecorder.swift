@@ -125,6 +125,13 @@ final class AudioRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var samples: [Float] = []
     private var preroll: [Float] = []
+    /// The same take at the microphone's own rate, its first channel untouched (for the Save audio block), and the
+    /// preroll to go with it. `nil` once the rate changes mid-take (a device switch): then only the 16 kHz copy is whole.
+    private var original: [Float]? = []
+    /// Whether this take keeps `original` (only a track that saves its audio needs it).
+    private var keepingOriginal = false
+    private var originalPreroll: [Float] = []
+    private var originalRate: Double = 0
     private var capturing = false
     /// When the microphone last delivered audio, and last delivered sound rather than digital silence (system uptime).
     private var lastBuffer: TimeInterval = 0
@@ -178,7 +185,8 @@ final class AudioRecorder: @unchecked Sendable {
         }
     }
 
-    func start() throws {
+    /// `keepOriginal`: also keep the take at the microphone's own rate, for `takeOriginal()`.
+    func start(keepOriginal: Bool = false) throws {
         coolDown?.cancel()
         coolDown = nil
         // An open microphone that's gone quiet (its device changed without telling the engine) is reopened, so this
@@ -189,6 +197,9 @@ final class AudioRecorder: @unchecked Sendable {
             let keep = Int(Self.sampleRate * Self.prerollSeconds)
             samples = Array(preroll.suffix(keep))
             preroll.removeAll(keepingCapacity: true)
+            keepingOriginal = keepOriginal
+            original = keepOriginal ? Array(originalPreroll.suffix(Int(originalRate * Self.prerollSeconds))) : []
+            originalPreroll.removeAll(keepingCapacity: true)
             capturing = true
             if !samples.isEmpty { onSamples?(samples) }
             liveSent = ProcessInfo.processInfo.systemUptime - lastSound < 0.25
@@ -202,7 +213,18 @@ final class AudioRecorder: @unchecked Sendable {
         lock.withLock {
             let taken = samples
             samples.removeAll(keepingCapacity: true)
+            original = []
             return taken
+        }
+    }
+
+    /// The last take at the microphone's own rate (call after `stop()`), or nil if it changed rate partway through.
+    /// Taking it frees it.
+    func takeOriginal() -> OriginalAudio? {
+        lock.withLock {
+            defer { original = [] }
+            guard let original, !original.isEmpty, originalRate > 0 else { return nil }
+            return OriginalAudio(samples: original, sampleRate: originalRate)
         }
     }
 
@@ -212,6 +234,7 @@ final class AudioRecorder: @unchecked Sendable {
             capturing = false
             let taken = samples
             samples = []
+            if !keepingOriginal { original = [] }
             return taken
         }
         settle()
@@ -279,7 +302,10 @@ final class AudioRecorder: @unchecked Sendable {
         openDevice = nil
         watchdog?.invalidate()
         watchdog = nil
-        lock.withLock { preroll.removeAll() }
+        lock.withLock {
+            preroll.removeAll()
+            originalPreroll.removeAll()
+        }
     }
 
     /// While the microphone is open: when its device changes under it (a new sample rate, a headset switching modes)
@@ -358,19 +384,30 @@ final class AudioRecorder: @unchecked Sendable {
         let block = Array(UnsafeBufferPointer(start: channel, count: Int(out.frameLength)))
 
         let sound = block.contains { abs($0) > 1e-6 }
+        let raw = buffer.floatChannelData.map { Array(UnsafeBufferPointer(start: $0[0], count: Int(buffer.frameLength))) } ?? []
+        let rate = buffer.format.sampleRate
         var nowLive = false
         let inTake = lock.withLock {
             let now = ProcessInfo.processInfo.systemUptime
             lastBuffer = now
             if sound { lastSound = now }
+            if rate != originalRate {
+                if capturing, original?.isEmpty == false { original = nil }
+                originalPreroll.removeAll()
+                originalRate = rate
+            }
             guard capturing else {
                 // Between takes: keep only the last half second or so.
                 preroll.append(contentsOf: block)
                 let keep = Int(Self.sampleRate * Self.prerollSeconds)
                 if preroll.count > keep * 2 { preroll.removeFirst(preroll.count - keep) }
+                originalPreroll.append(contentsOf: raw)
+                let keepOriginal = Int(rate * Self.prerollSeconds)
+                if originalPreroll.count > keepOriginal * 2 { originalPreroll.removeFirst(originalPreroll.count - keepOriginal) }
                 return false
             }
             samples.append(contentsOf: block)
+            if keepingOriginal { original?.append(contentsOf: raw) }
             onSamples?(block)
             if sound, !liveSent { liveSent = true; nowLive = true }
             return true
@@ -381,6 +418,13 @@ final class AudioRecorder: @unchecked Sendable {
             onLevel(min(1, rms * 12))
         }
     }
+}
+
+/// A take as the microphone delivered it: mono (its first channel), at its own rate.
+struct OriginalAudio: Sendable {
+    let samples: [Float]
+    let sampleRate: Double
+    var seconds: Double { Double(samples.count) / sampleRate }
 }
 
 enum RecorderError: LocalizedError {

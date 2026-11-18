@@ -726,6 +726,36 @@ private struct StepConfigView: View {
             ConfigRow("Input") {
                 InputPicker(selection: Binding { input } set: { set(countdown, folder, format, output, $0) }, appDefault: appInput)
             }
+
+        case .saveAudio(let folder, let format, let output):
+            let set = { (f: String, fm: AudioFileFormat, o: SaveAudioOutput) in kind = .saveAudio(folder: f, format: fm, output: o) }
+            Text("Saves what the microphone recorded, at the mic's own quality (mono). Add Transcribe after it to keep the words too.")
+                .font(VPFont.caption).foregroundStyle(Palette.fgMuted).fixedSize(horizontal: false, vertical: true)
+            FieldLabel("Folder", help: "Where recordings are saved, named after the track and the time.") {
+                HStack(spacing: 8) {
+                    VPTextField(AudioFileFormat.defaultFolder, text: Binding { folder } set: { set($0, format, output) })
+                        .focusKey("folder")
+                    Button("Show") {
+                        let url = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
+                        if FileManager.default.fileExists(atPath: url.path) { NSWorkspace.shared.open(url) }
+                    }
+                    .buttonStyle(VPButtonStyle(kind: .secondary))
+                }
+            }
+            ConfigRow("Format") {
+                VPSegmented(selection: Binding { format } set: { set(folder, $0, output) },
+                            options: AudioFileFormat.allCases.map { ($0, $0.label) })
+            }
+            Text(format == .mp3 && AudioFileWriter.mp3Encoder == nil
+                 ? "MP3 needs LAME or ffmpeg, which macOS doesn't include: brew install lame. Or choose M4A: as small, and plays everywhere."
+                 : "\(format.label): \(format.detail).")
+                .font(VPFont.caption)
+                .foregroundStyle(format == .mp3 && AudioFileWriter.mp3Encoder == nil ? Palette.orange : Palette.fgMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            ConfigRow("Passes on") {
+                VPSegmented(selection: Binding { output } set: { set(folder, format, $0) },
+                            options: SaveAudioOutput.allCases.map { ($0, $0.label) })
+            }
         }
     }
 

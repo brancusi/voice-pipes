@@ -149,13 +149,16 @@ enum StepKind: Codable, Hashable {
     /// Shows the text as a script to read aloud and records the reader (the voiceover panel); passes on `output`.
     /// `folder` is where takes are saved (a `~` path), `format` "wav" or "m4a"; `input` as for the microphone.
     case teleprompter(countdown: Int, folder: String, format: String, output: TeleprompterOutput, input: String?)
+    /// Saves the microphone's take to a file in `folder` (a `~` path) at the mic's own rate, and passes on the audio
+    /// (so a Transcribe block can follow) or the file's path.
+    case saveAudio(folder: String, format: AudioFileFormat, output: SaveAudioOutput)
 
     var isMicrophone: Bool { if case .microphone = self { true } else { false } }
 
     var input: DataKind {
         switch self {
         case .microphone, .text: .none
-        case .parakeet, .openRouterSTT: .audio
+        case .parakeet, .openRouterSTT, .saveAudio: .audio
         case .llm, .route, .branch, .http, .template, .fixWords, .paste, .copy, .speak, .openRouterSpeech, .localSpeech, .showHUD,
              .teleprompter: .text
         }
@@ -168,6 +171,7 @@ enum StepKind: Codable, Hashable {
         // Outputs pass their text through so a track can, e.g., paste and then POST.
         case .paste, .copy, .showHUD, .teleprompter: .text
         case .speak, .openRouterSpeech, .localSpeech: .none
+        case .saveAudio(_, _, let output): output == .audio ? .audio : .text
         // What every branch ends with (text if a branch has no steps); `none` when they differ.
         case .branch(_, let branches):
             Set(branches.map { $0.steps.last?.kind.output ?? .text }).count == 1
@@ -180,7 +184,7 @@ enum StepKind: Codable, Hashable {
         case .microphone, .text: "Input"
         case .parakeet, .openRouterSTT: "Transcribe"
         case .llm, .route, .branch, .http, .template, .fixWords: "Transform"
-        case .paste, .copy, .speak, .openRouterSpeech, .localSpeech, .showHUD, .teleprompter: "Output"
+        case .paste, .copy, .speak, .openRouterSpeech, .localSpeech, .showHUD, .teleprompter, .saveAudio: "Output"
         }
     }
 
@@ -209,6 +213,7 @@ enum StepKind: Codable, Hashable {
             "Speak · \(model.split(separator: "/").last ?? "") · \(OpenRouterCatalog.Model.voiceLabel(voice))"
         case .showHUD: "Show in HUD"
         case .teleprompter: "Teleprompter"
+        case .saveAudio(_, let format, _): "Save audio · \(format.label)"
         }
     }
 
@@ -232,6 +237,7 @@ enum StepKind: Codable, Hashable {
         case .openRouterSpeech(_, let voice, _): "Speak · \(OpenRouterCatalog.Model.voiceLabel(voice).components(separatedBy: " (").first ?? voice)"
         case .showHUD: "HUD"
         case .teleprompter: "Teleprompter"
+        case .saveAudio(_, let format, _): format.rawValue.uppercased()
         }
     }
 
@@ -246,6 +252,7 @@ enum StepKind: Codable, Hashable {
         case .llm: "LLM · OpenRouter"
         case .route: "Route · Jev"
         case .branch: "Branch · Jev"
+        case .saveAudio: "Save audio"
         default: title
         }
     }
@@ -270,6 +277,7 @@ enum StepKind: Codable, Hashable {
         .localSpeech(engine: .pocket, voice: LocalVoiceEngine.pocket.defaultVoice, rate: 1.0),
         .showHUD,
         .teleprompter(countdown: 3, folder: TeleprompterOutput.defaultFolder, format: "wav", output: .timings, input: nil),
+        .saveAudio(folder: AudioFileFormat.defaultFolder, format: .wav, output: .audio),
     ]
 }
 
@@ -631,6 +639,56 @@ enum TeleprompterOutput: String, Codable, CaseIterable, Identifiable {
         case .timings: "Timings (JSON)"
         case .transcript: "Transcript"
         case .audio: "Audio file path"
+        }
+    }
+}
+
+/// The file a Save audio block writes. All mono, at the microphone's own rate.
+enum AudioFileFormat: String, Codable, CaseIterable, Identifiable {
+    /// 24-bit PCM: untouched, opens anywhere, large.
+    case wav
+    /// Lossless and about half the size of WAV.
+    case flac
+    /// AAC, small; plays everywhere Apple and most places else.
+    case m4a
+    /// Small and universal, but macOS has no MP3 encoder: needs LAME or ffmpeg installed.
+    case mp3
+
+    var id: String { rawValue }
+    static let defaultFolder = "~/Music/Voice Pipes"
+
+    var label: String {
+        switch self {
+        case .wav: "WAV"
+        case .flac: "FLAC"
+        case .m4a: "M4A"
+        case .mp3: "MP3"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .wav: "24-bit, untouched"
+        case .flac: "lossless, half the size"
+        case .m4a: "AAC, small"
+        case .mp3: "small; needs LAME or ffmpeg"
+        }
+    }
+}
+
+/// What a Save audio block passes on to the next one.
+enum SaveAudioOutput: String, Codable, CaseIterable, Identifiable {
+    /// The recording itself, so a Transcribe block can follow.
+    case audio
+    /// The saved file's path, as text.
+    case path
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .audio: "The audio"
+        case .path: "File path"
         }
     }
 }

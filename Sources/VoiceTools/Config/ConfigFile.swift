@@ -232,7 +232,7 @@ enum ConfigFile {
         ("marigold", "#E8C26A"), ("rose", "#EC8F7C"), ("red-rock", "#E0694A"),
     ]
     static let stepTypes = ["microphone", "text", "transcribe", "llm", "route", "branch", "http", "template", "fix-words",
-                            "paste", "copy", "speak", "show-hud", "teleprompter"]
+                            "paste", "copy", "speak", "show-hud", "teleprompter", "save-audio"]
     static let textSources: [(String, TextSource)] = [
         ("selection", .selection), ("page", .page), ("clipboard", .clipboard), ("previous-clipboard", .previousClipboard),
     ]
@@ -596,6 +596,11 @@ enum ConfigFile {
                                  output: TeleprompterOutput(rawValue: s.choice("output", TeleprompterOutput.allCases.map(\.rawValue),
                                                                                default: "timings") ?? "timings") ?? .timings,
                                  input: s.string("input"))
+        case "save-audio":
+            known += ["folder", "format", "output"]
+            kind = .saveAudio(folder: s.string("folder") ?? AudioFileFormat.defaultFolder,
+                              format: AudioFileFormat(rawValue: s.choice("format", AudioFileFormat.allCases.map(\.rawValue), default: "wav") ?? "wav") ?? .wav,
+                              output: SaveAudioOutput(rawValue: s.choice("output", SaveAudioOutput.allCases.map(\.rawValue), default: "audio") ?? "audio") ?? .audio)
         default:
             s.error("type", "'\(type)' isn't a block type. Types: \(stepTypes.joined(separator: ", "))\(TableReader.suggestion(type, stepTypes))")
             kind = nil
@@ -769,6 +774,11 @@ enum ConfigFile {
             add("format", quote(format), "wav (24-bit) | m4a (Apple Lossless)")
             add("output", quote(output.rawValue), "timings (JSON) | transcript | audio (the file's path)")
             if let input { add("input", quote(input), "\"system\" or a mic's name (`vp inputs`); leave out for [settings] input") }
+        case .saveAudio(let folder, let format, let output):
+            add("type", quote("save-audio"), "saves the recording to a file")
+            add("folder", quote(folder), "where recordings are saved")
+            add("format", quote(format.rawValue), "wav (24-bit) | flac | m4a (AAC) | mp3 (needs LAME or ffmpeg)")
+            add("output", quote(output.rawValue), "audio (passes the recording on) | path (the file's path, as text)")
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -888,6 +898,9 @@ enum ConfigFile {
         #    speak        model = pocket | supertonic | macos | an OpenRouter speech model
         #                 voice = see `vp voices --model <model>` · speed = 0.6–2.0           text → —
         #    show-hud     shows the text at the bottom of the screen           text → text
+        #    save-audio   saves the recording: folder (default "~/Music/Voice Pipes") · format = wav | flac
+        #                 | m4a | mp3 (mp3 needs LAME or ffmpeg) · output = audio | path
+        #                                                         audio → audio (output = path: → text)
         #
         #  Settings (top of the file)
         #    [settings]          appearance = auto | daylight | sundown
