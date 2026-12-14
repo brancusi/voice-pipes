@@ -1,7 +1,7 @@
 @preconcurrency import AVFoundation
 import CoreAudio
 
-/// Records a voiceover take at the microphone's own rate, mono (its first channel), untouched: what's written to the
+/// Records a voiceover take at the microphone's own rate, mono (the channel that carries sound), untouched: what's written to the
 /// file. A 16 kHz copy goes to live transcription and the level to the HUD's meter. Its own input unit, beside the
 /// app's recorder, so the dictation microphone's settings don't apply.
 final class VoiceoverRecorder: @unchecked Sendable {

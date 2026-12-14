@@ -1,5 +1,8 @@
 Voice Pipes (formerly Voice Tools): a menu bar app that runs tracks, hotkey-triggered pipelines for dictation and read-aloud.
 
+**1.21.2**
+- **Audio interfaces with the mic on input 2 now record.** Voice Pipes used only a microphone's first channel, so an interface that sends your mic on its second channel (a MixPre-6 with the mic plugged into input 2, for example) recorded silence, even though QuickTime heard it fine. It now uses the channel that's actually carrying sound, for dictation, Save audio and voiceovers alike. A stereo pair still records from its first side unless the other is clearly louder.
+
 **1.21.1**
 - **Choose folders in Finder.** Every setting that names where files go, the Save audio and Teleprompter blocks' folders and the archive folder, now has **Choose…**, which opens Finder's folder window (you can make a new folder there), and **Show in Finder**. You can still type a path. A folder that doesn't exist yet says it will be made on the first save, and Show in Finder opens the nearest folder above it.
 

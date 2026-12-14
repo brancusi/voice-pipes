@@ -84,6 +84,12 @@ synchronous, so closing is safe at any time. `AudioRecorder` still reopens when 
 the device list or default input changes the device a setting resolves to. Reproduce with AirPods as the system input:
 a take on them, then keep a named mic open (the 1.16.2 build crashed within ~10 s).
 
+**A multi-channel interface can carry the mic on its second channel (1.21.2).** A MixPre-6 over USB with the mic on
+input 2 sends exact digital silence (−93 dBFS) on channel 1; taking channel 1 recorded nothing while QuickTime (stereo)
+worked. → `HALInput` passes on one channel: it tracks each channel's smoothed power and moves to another only when it's
+12 dB louder, so a silent first channel is left within a few blocks and a stereo pair stays on its first side. Check a
+device's channels with `ffmpeg -f avfoundation -i ":<device>" -t 5 x.wav` and `astats`.
+
 **History in SQLite (1.9.0).** The JSON file was rewritten whole on every run and lived in memory. → `history.sqlite`
 via the system `SQLite3` module (no package). Measured with 50,000 runs (164 MB): 0.2 ms to add a run, 2 ms for a page,
 25 ms for the widest search ("um", 5,200 matches). FTS5's `trigram` tokenizer gives substring search, but only for 3+

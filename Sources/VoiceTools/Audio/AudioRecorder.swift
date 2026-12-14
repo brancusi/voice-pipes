@@ -125,7 +125,7 @@ final class AudioRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var samples: [Float] = []
     private var preroll: [Float] = []
-    /// The same take at the microphone's own rate, its first channel untouched (for the Save audio block), and the
+    /// The same take at the microphone's own rate, the channel with sound untouched (for the Save audio block), and the
     /// preroll to go with it. `nil` once the rate changes mid-take (a device switch): then only the 16 kHz copy is whole.
     private var original: [Float]? = []
     /// Whether this take keeps `original` (only a track that saves its audio needs it).
@@ -420,7 +420,7 @@ final class AudioRecorder: @unchecked Sendable {
     }
 }
 
-/// A take as the microphone delivered it: mono (its first channel), at its own rate.
+/// A take as the microphone delivered it: mono (the channel that carries sound), at its own rate.
 struct OriginalAudio: Sendable {
     let samples: [Float]
     let sampleRate: Double

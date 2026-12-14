@@ -5,24 +5,38 @@ import CoreAudio
 /// One microphone, opened input-only through Core Audio's HAL unit. AVAudioEngine runs input and output as one unit on
 /// macOS, so a headset switching modes on the output side (AirPods going in and out of call mode) stalled a mic on a
 /// different device, and dropping an engine mid-change crashed in its own listener. This unit never touches output.
+///
+/// It delivers one channel: the one that carries sound. An interface can put its only mic on its second channel and
+/// send digital silence on the first (a MixPre-6 with the mic on input 2), so always taking the first recorded nothing.
 final class HALInput {
-    /// The device's format (Float32, its own rate and channels; the HAL unit can't convert rates).
+    /// What `onBuffer` gets: mono Float32 at the device's own rate (the HAL unit can't convert rates).
     let format: AVAudioFormat
     private let unit: AudioUnit
+    /// The device's channels, as rendered.
     private let buffer: AVAudioPCMBuffer
+    /// The chosen channel, passed on.
+    private let mono: AVAudioPCMBuffer
+    /// Each channel's smoothed power, and the channel passed on (audio thread only).
+    private var power: [Float]
+    private var channel = 0
     private let onBuffer: (AVAudioPCMBuffer) -> Void
     private var stopped = false
 
     /// Opens and starts `device`. Throws if it has no usable format right now (connecting, or switching modes).
     init(device: AudioDeviceID, onBuffer: @escaping (AVAudioPCMBuffer) -> Void) throws {
-        let (unit, format) = try Self.open(device)
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: Self.maxFrames(unit)) else {
+        let (unit, deviceFormat) = try Self.open(device)
+        let frames = Self.maxFrames(unit)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: deviceFormat, frameCapacity: frames),
+              let format = AVAudioFormat(standardFormatWithSampleRate: deviceFormat.sampleRate, channels: 1),
+              let mono = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else {
             AudioComponentInstanceDispose(unit)
             throw RecorderError.noFormat
         }
         self.unit = unit
         self.format = format
         self.buffer = buffer
+        self.mono = mono
+        power = Array(repeating: 0, count: Int(deviceFormat.channelCount))
         self.onBuffer = onBuffer
         // Fully initialized from here, so a throw runs deinit, which releases the unit.
         var callback = AURenderCallbackStruct(inputProc: { refCon, flags, time, bus, frames, _ in
@@ -93,8 +107,25 @@ final class HALInput {
         let abl = UnsafeMutableAudioBufferListPointer(list)
         for i in 0..<abl.count { abl[i].mDataByteSize = frames * UInt32(MemoryLayout<Float>.size) }
         let status = AudioUnitRender(unit, flags, time, bus, frames, list)
-        if status == noErr { onBuffer(buffer) }
+        guard status == noErr, let channels = buffer.floatChannelData, let out = mono.floatChannelData?[0] else { return status }
+        if power.count > 1 { follow(channels, Int(frames)) }
+        out.update(from: channels[channel], count: Int(frames))
+        mono.frameLength = frames
+        onBuffer(mono)
         return status
+    }
+
+    /// Moves to another channel when it's been clearly louder (12 dB) for a while, so a stereo pair doesn't flip
+    /// between its sides, but a silent first channel is left within the first few blocks.
+    private func follow(_ channels: UnsafePointer<UnsafeMutablePointer<Float>>, _ frames: Int) {
+        guard frames > 0 else { return }
+        for c in power.indices {
+            var sum: Float = 0
+            for i in 0..<frames { sum += channels[c][i] * channels[c][i] }
+            power[c] = power[c] * 0.9 + sum / Float(frames) * 0.1
+        }
+        if let loudest = power.indices.max(by: { power[$0] < power[$1] }), loudest != channel,
+           power[loudest] > power[channel] * 16, power[loudest] > 1e-10 { channel = loudest }
     }
 
     private static func check(_ step: String, _ status: OSStatus) throws {
