@@ -49,9 +49,11 @@ command-line tool), runs tracks, speaks, listens, transcribes and manages keys, 
 
 ## A quick tour
 
-- **Menu bar panel** — hover over the icon to see your mic. Open the panel to switch inputs beside **Tracks**,
-  run a track, control playback, copy a recent result or see what needs fixing.
-- **Voice Pipes window** (panel → *Open Voice Pipes…*) — **Tracks** (build and edit pipelines), **History**
+- **[Menu bar panel](docs/user-guide.md#the-menu-bar-icon)** — hover over the icon to see your mic. Click the
+  mic beside **Tracks** to pick an input and decide how long it stays open. Run a track, control playback or
+  copy a recent result. Click the version for About and release notes. See the
+  [illustrated microphone guide](https://voicepipes.app/docs/menu-bar).
+- **Open main window** — **Tracks** (build and edit pipelines), **History**
   (every run's text, kept on disk, searchable and copyable), **Vocabulary** (words transcription gets wrong, with training), **Setup**
   (checks, keys, on-device models, updates). While it's open the app is in the Dock and ⌘Tab.
 - **HUD** — a small translucent tag at the bottom of the screen: `■ REC 00:04`, `PROC 312ms`, `OK 186ms`,

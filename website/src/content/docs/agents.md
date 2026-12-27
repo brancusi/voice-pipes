@@ -2,8 +2,8 @@
 title: "Agents"
 headline: "vp for agents"
 nav: "Agents"
-description: "The Voice Pipes agent skill for Claude Code, Codex and other agents: what it teaches, what agents read aloud to you unasked, building tracks from plain language, the optional Claude Code session hook, and patterns. Matches Voice Pipes 1.17.20."
-order: 5
+description: "The Voice Pipes agent skill for Claude Code, Codex and other agents: what it teaches, what agents read aloud to you unasked, building tracks from plain language, the optional Claude Code session hook, and patterns. Matches Voice Pipes 1.24.0."
+order: 6
 ---
 
 `vp` is built so a coding agent can use it without help: compact TOON output (or `--json`), `help[]` lines with the
@@ -30,7 +30,7 @@ vp agents install
 | Others that read `~/.agents` | `~/.agents/skills/voice-pipes/SKILL.md` |
 
 `vp agents install` uses `~/.claude` if none of those folders exist. `vp agents` shows where the skill is installed.
-After `vp agents uninstall` the app leaves it out, until `vp agents install`. This page matches the skill in Voice Pipes 1.17.20.
+After `vp agents uninstall` the app leaves it out, until `vp agents install`. This page matches the skill in Voice Pipes 1.24.0.
 
 The skill ends with the full block and settings reference, generated from the same source as the one at the end of
 config.toml, so the two always match.
@@ -66,6 +66,12 @@ Setup → Checks as "vp points at a moved app", with **Fix…** to relink it (ma
   follow-along card, pipes the text to `vp say`, and waits for it to return before speaking or asking anything else.
   You steer from the HUD and its keys ([Reading aloud](/docs/reading)); the agent can too: `vp next`, `vp prev`,
   `vp speed <0.6–2.0>`, `vp pause`, `vp resume`, `vp stop`, and `vp close reading` hides the card for later readings.
+- **Check the microphone.** `vp inputs` shows the saved default and device names. `vp open menu` shows the
+  [panel](/docs/menu-bar), where **REC** identifies the active mic. A track can override the app default.
+  Changes to that default take effect on the next recording.
+- **Record a voiceover.** `vp record-vo --script script.txt --out take.wav` lets you read, retake and review.
+  If you keep the take, `vp play take.wav --transcript take.timings.json` plays it with the text in sync.
+  The [CLI reference](/docs/cli#vp-record-vo) covers markers, countdowns and input overrides.
 - **Run your tracks.** `vp tracks`, then `vp run <id> --text "…"`, which prints the final text. Tracks that end in
   Paste paste at your cursor, so the skill tells agents to prefer tracks without Paste unless you ask. The app runs
   one thing at a time: while a run is going, `vp run` fails with `busy`, and `vp stop` stops a run that hangs, as

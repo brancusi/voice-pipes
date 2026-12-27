@@ -10,7 +10,7 @@ struct ReadingSettings: Equatable {
     enum TakeKeys: String, CaseIterable {
         /// As soon as something starts being read.
         case always
-        /// When the pointer moves onto the HUD, or you click it (the default).
+        /// When the pointer moves onto the HUD, or you click it.
         case hover
         /// Only when you click it.
         case click

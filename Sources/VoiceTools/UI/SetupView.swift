@@ -31,7 +31,19 @@ struct SetupView: View {
         .background(Palette.bg100)
         .toolbar {
             ToolbarItem { Button("Run setup again…") { OnboardingController.shared.show(app) } }
-            ToolbarItem { Button("Copy report") { app.copyReport() } }
+            ToolbarItem {
+                CopyButton(help: "Copy Mac and app details, setup checks, tracks and shortcuts", copy: app.copyReport) { result in
+                    // Keep Run setup again in place while the confirmation is visible.
+                    ZStack {
+                        Text("Copy diagnostic report").opacity(result == nil ? 1 : 0)
+                        if let result {
+                            Label(result ? "Report copied" : "Copy failed", systemImage: result ? "checkmark" : "exclamationmark.triangle")
+                                .labelStyle(.titleAndIcon)
+                                .foregroundStyle(result ? Palette.green : Palette.orange)
+                        }
+                    }
+                }
+            }
         }
         .onAppear { if app.openRouterKeyState == nil { app.checkOpenRouterKey() } }
     }
@@ -626,7 +638,7 @@ private struct RemovableKeycap: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(combo.display).font(.system(size: 12, weight: .bold, design: .monospaced)).tracking(0.7).foregroundStyle(Palette.fg)
+            ShortcutLabel(combo: combo).foregroundStyle(Palette.fg)
             Button(action: onRemove) {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
                     .foregroundStyle(hovering ? Palette.pink : Palette.fgMuted)

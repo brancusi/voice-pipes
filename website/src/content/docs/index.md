@@ -7,8 +7,8 @@ order: 0
 
 Voice Pipes is a Mac menu bar app that runs **tracks**: hotkey-triggered pipelines of blocks that transcribe, fix
 your words, ask a model, branch on what the text is, paste, speak or call your own endpoint. These docs cover the
-developer side: installing from a terminal, `vp`, the command-line tool, the config file, steering what's read
-aloud, and the skill that teaches coding agents to use it. They match Voice Pipes **1.17.20**.
+[menu bar panel](/docs/menu-bar), installation, the `vp` command-line tool, config files, reading aloud and
+the skill for coding agents. They match Voice Pipes **1.24.0**.
 
 ```sh
 curl -fsSL https://github.com/brancusi/voice-tools-releases/releases/latest/download/install.sh | bash
@@ -24,6 +24,7 @@ vp
 
 | Page | What's in it |
 | --- | --- |
+| [Menu bar and microphones](/docs/menu-bar) | Check the active input, switch mics, set readiness, read shortcuts and find the main window |
 | [Install](/docs/install) | Requirements, the one-line installer and its options, permissions you grant yourself, linking `vp` to an app you already have, updates and uninstalling |
 | [CLI reference](/docs/cli) | Every `vp` command with its options and output, TOON and JSON, errors and exit codes, and how `vp` talks to the app |
 | [Config file](/docs/config) | `config.toml` and `vocabulary.toml`: tracks, hotkeys, every block including Branch, the settings, choosing a model, checking, backups and secrets |

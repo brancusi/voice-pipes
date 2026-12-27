@@ -1,15 +1,15 @@
 ---
 title: "The vp command"
 nav: "CLI reference"
-description: "Every vp command with its options, inputs, outputs and errors, how vp talks to the app, and TOON and JSON output. Matches Voice Pipes 1.17.20."
-order: 2
+description: "Every vp command with its options, inputs, outputs and errors, how vp talks to the app, and TOON and JSON output. Matches Voice Pipes 1.24.0."
+order: 3
 ---
 
 `vp` (also installed as `voicepipes`) runs Voice Pipes from a terminal: run tracks, speak, listen, transcribe, and
 manage the config, vocabulary, keys and history. It is built to be driven by agents as well as people: compact
 output, next-step hints, errors on stdout, and no prompts. Not installed yet? See [Install](/docs/install).
 
-This page matches Voice Pipes **1.17.20**. On your Mac, `vp help` lists the commands and `vp <command> --help` shows
+This page matches Voice Pipes **1.24.0**. On your Mac, `vp help` lists the commands and `vp <command> --help` shows
 one command's usage and flags.
 
 ## At a glance
@@ -104,7 +104,7 @@ vp --version
 ```
 
 ```text
-version: 1.17.20
+version: 1.24.0
 ```
 
 ## Errors and exit codes
@@ -616,11 +616,13 @@ transcription; Pocket TTS, Supertonic and macOS voices for speech.
 vp inputs
 ```
 
-The microphones on this Mac, by the names config.toml's `input` takes: `input`, a `note` (`kept ready`, or that a
-Bluetooth headset starts a moment after the press), whether it's `connected`, and which `tracks` use it. `System`
-follows whatever macOS uses. `app_input` is the app's own choice (`input` under `[settings]`); a microphone block's
-`input` overrides it for one track. A mic a track names that isn't plugged in is listed as not connected: that track
-records from the system input until it's back. See [config.toml](/docs/config).
+`app_input` is the saved choice under `[settings]`. The `system` row follows macOS and names its current input
+when available. Each device has an `input` name, a readiness or Bluetooth `note`, a `connected` flag and the
+`tracks` whose Microphone blocks use it. A disconnected named mic falls back to the system input.
+
+The list describes the configuration. To see the mic actually recording, run `vp open menu` and look for **REC**.
+Click the name to [choose a microphone](/docs/menu-bar#choose-an-input). A block’s own `input` takes priority
+over the app default. See [config.toml](/docs/config#settings).
 
 ### vp voices
 
@@ -710,10 +712,12 @@ open block and the focused field. No screen recording or Accessibility access is
 | `track <id>` | `--step <n>` opens a block; `--route <n>` a route card in a Route block; `--field <name>` puts the cursor in a field (`name`, or a block's `prompt`, `url`, `headers`, `body`, `response_field`, `template`); `--section title\|triggers\|pipeline` |
 | `history` | `--track <id>`, `--search <text>`, `--run <n>` (n from `vp history`) |
 | `vocabulary` | `--word <word>`, `--add` |
-| `setup` | `--section checks\|connections\|cli\|models\|microphone\|archive\|appearance\|reading\|updates`, `--field <name>` (such as `openrouter-key`) |
+| `setup` | `--section checks\|connections\|cli\|models\|microphone\|archive\|appearance\|reading\|updates\|uninstall`, `--field <name>` (such as `openrouter-key`) |
 | `onboarding` | `--step welcome\|permissions\|models\|keys\|agents\|try` |
 | `reading` | The HUD's follow-along card: it shows with the current reading, or the next one, and stays open for later readings until closed |
-| `menu`, `about`, `config` | `config` opens config.toml in your editor |
+| `menu` | The [menu bar panel](/docs/menu-bar) with input, tracks, recent results and the link to the main window |
+| `about` | Version, shortcuts, release notes and updates |
+| `config` | Opens config.toml in your editor |
 
 `--background` shows a window without taking the keyboard from the app you're in. `vp close` takes `main`, `menu`,
 `reading`, `about`, `onboarding`, `sheet` (an open sheet) or `all`. `vp ui` also reports `reading` (`open`, `closed`,

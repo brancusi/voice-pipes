@@ -38,7 +38,8 @@ Engine) and [Sparkle](https://sparkle-project.org) (self-updates).
 | | `UI/Components.swift` | Shared design-system pieces: cards, check codes, `VPSegmented`, `VPTextField`, checkboxes, filter chips, the wordmark, `PixelHeadline` (bundled Silkscreen), track palette colours. |
 | | `UI/Wrangler.swift`, `UI/WranglerArt.swift` | The mascot drawn crisp at whole-pixel scales; the art is a generated 20 × 30 grid per pose, converted exactly from the design system's SVGs. |
 | | `UI/AboutView.swift` | The About window: the pixel sundown scene with the Wrangler, version, hotkeys, release notes, updates. |
-| | `UI/MenuView.swift` | The panel (launcher). |
+| | `UI/MenuView.swift` | Menu bar launcher, track shortcuts, recent results and the main window action. Long lists scroll while the header and footer stay visible. |
+| | `UI/MicrophoneMenu.swift`, `UI/InputPicker.swift` | The themed microphone dropdown and the Setup and block pickers share `InputDevices`. `MicrophoneStatus` supplies the status-item tooltip and panel label. |
 | | `UI/MainWindow.swift` | Main window: Tracks / History / Vocabulary / Setup; activation-policy switching. |
 | | `UI/TrackEditorView.swift` | Track editor, step rows, per-block configuration, key recorder. |
 | | `UI/ModelPicker.swift` | Unified model picker (on-device + OpenRouter) and OpenRouter voice picker. |
@@ -172,6 +173,20 @@ local FluidAudio checkout for model benchmarks. Views can be checked by renderin
 
 The UI follows the Voice Pipes design system (Sundown palette, SF Mono, the pixel organ-pipe mark, the Wrangler);
 `UI/Theme.swift`, `UI/HUD.swift`, `UI/MenuBarGlyph.swift` and `Tools/make_icon.swift` implement it.
+
+### Menu bar interactions
+
+The microphone list lives inside the `MenuBarExtra` window so opening it keeps keyboard focus in the panel.
+`InputDevices` observes Core Audio device and default changes without starting capture. Its name-based choices
+include a disconnected saved input. `MicrophoneStatus` uses the active session or recorder during a take.
+The dropdown writes `TrackStore.input` and `TrackStore.microphone`, the same settings as Setup. It leaves
+per-block choices and the current capture alone.
+
+`AppState.choosingInput` lets both SwiftUI and the global recording hotkey dismiss the list on Escape.
+Closing the panel resets it. Test both keyboard paths, outside clicks over tracks and Quit, hot-plugging a
+selected device, keyboard scrolling, and changing the app default during a recording. Use a temporary
+`TrackStore` and history database for fixtures. Check both appearances with the native panel, especially
+shortcuts with several modifiers and multiple triggers.
 
 ## Driving the UI from vp
 

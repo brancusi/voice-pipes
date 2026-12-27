@@ -61,6 +61,19 @@ curl -fsSL "https://github.com/brancusi/voice-tools-releases/releases/latest/dow
 
 The `latest` redirect can lag a few seconds after publishing.
 
+### Keeping the guides and skill in sync
+
+- Update the [user guide](user-guide.md) and the relevant [site docs](../website/src/content/docs/index.md)
+  against the candidate build. Check the version each page claims, command examples, links from `llms.txt`,
+  and any screenshots affected by a UI change. Use sample data in screenshots.
+- The installed skill combines the guide in `Sources/VoiceTools/CLI/Install.swift` with the config reference
+  in `Sources/VoiceTools/Config/ConfigFile.swift`. Verify `vp agents install` in a disposable home, including
+  front matter, links, and the matching copies for each agent. Use `vp config schema` and `vp config check`
+  on sample settings. The installed app refreshes opted-in skills on launch.
+- The tag workflow publishes the app and update feed. The static site needs a separate
+  [Cloudflare deployment](../website/README.md#hosting). For a site release, run `npm ci` and `npm run verify`
+  in `website/`, publish after the app is available and check the live changelog, changed docs and download link.
+
 ## Signing and permissions
 
 macOS ties Microphone and Accessibility grants to an app's **designated requirement**. Ad hoc signatures pin it to

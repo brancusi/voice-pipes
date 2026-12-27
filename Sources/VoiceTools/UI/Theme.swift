@@ -75,24 +75,59 @@ struct SectionLabel: View {
     }
 }
 
-/// A keycap for a hotkey: SF Mono 12 bold in bone on leather with a hairline, 22 tall. `small` is for a hotkey
-/// mentioned inside a sentence.
-struct Keycap: View {
-    let text: String
-    var mode: String?
-    var small = false
+/// SF Symbols keep thin modifiers legible alongside SF Mono. Separate the final key a little more.
+struct ShortcutLabel: View {
+    let combo: KeyCombo
+    private static let symbols = ["⌃": "control", "⌥": "option", "⇧": "shift", "⌘": "command",
+                                  "⌫": "delete.backward", "⌦": "delete.forward", "↩": "return", "⇥": "arrow.right.to.line"]
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(text).foregroundStyle(small ? Palette.fgMuted : Palette.fg)
-            if let mode { Text(mode).fontWeight(.regular).foregroundStyle(Palette.comment) }
+        let parts = combo.parts
+        HStack(spacing: 2) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                let last = index == parts.count - 1
+                Group {
+                    if let symbol = Self.symbols[part] {
+                        Image(systemName: symbol)
+                            .font(.system(size: last ? 13 : 12, weight: .semibold))
+                    } else {
+                        Text(part).font(VPFont.bodyStrong)
+                    }
+                }
+                .padding(.leading, last && index > 0 ? 2 : 0)
+            }
         }
-        .font(.system(size: small ? 11 : 12, weight: small ? .regular : .bold, design: .monospaced))
-        .tracking(small ? 0 : 0.7)
-        .padding(.horizontal, small ? 5 : 8).frame(height: small ? 18 : 22)
-        .background(RoundedRectangle(cornerRadius: 2).fill(Palette.bg300))
-        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(small ? .clear : Palette.line, lineWidth: 1))
         .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(combo.spokenName)
+    }
+}
+
+struct Keycap: View {
+    let combo: KeyCombo
+    var muted = false
+
+    var body: some View {
+        ShortcutLabel(combo: combo)
+            .foregroundStyle(muted ? Palette.fgMuted : Palette.fg)
+            .padding(.horizontal, 7).frame(minWidth: 30).frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 4).fill(muted ? .clear : Palette.bg300))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.line))
+            .fixedSize()
+    }
+}
+
+/// Disabled tracks can still run from the panel. An outlined mark means their shortcuts are off.
+struct TrackMark: View {
+    let track: Track
+    var recording = false
+
+    var body: some View {
+        let color = recording ? Palette.red : Palette.track(track.colorHex)
+        Rectangle().fill(track.enabled || recording ? color : .clear)
+            .overlay(Rectangle().strokeBorder(color))
+            .frame(width: 7, height: 7)
+            .accessibilityHidden(true)
     }
 }
 

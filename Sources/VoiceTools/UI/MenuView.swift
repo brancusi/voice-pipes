@@ -6,28 +6,84 @@ struct MenuView: View {
     @EnvironmentObject var updates: Updates
     @Environment(\.openWindow) private var openWindow
 
-    /// The panel is as tall as its content (no scrolling).
+    @FocusState private var inputFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Keep the dropdown in this window. A second key window dismisses a MenuBarExtra.
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-            if let version = updates.available { updateCard(version) }
-            tracksSection
-            if app.speaker.state != .idle { section("Now playing") { nowPlaying } }
-            if !app.history.isEmpty { historySection }
-            if app.worstCheck >= .warning { issuesCard }
-            Rectangle().fill(Palette.line).frame(height: 1)
-            footer
-            VersionLine().padding(.horizontal, 4)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 10) {
+                VStack(spacing: 12) {
+                    header
+                    if let version = updates.available { updateCard(version) }
+                }
+                .allowsHitTesting(!app.choosingInput)
+                .accessibilityHidden(app.choosingInput)
+                tracksHeader
+            }
+            .overlay { dismissArea }
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 12) {
+                    content
+                    footer
+                }
+                .opacity(app.choosingInput ? 0.35 : 1)
+                .allowsHitTesting(!app.choosingInput)
+                .accessibilityHidden(app.choosingInput)
+                .overlay { dismissArea }
+                if app.choosingInput {
+                    MicrophoneDropdown(store: app.store, mic: MicrophoneStatus(app), dismiss: closeInputs)
+                        .transition(.opacity.combined(with: .offset(y: -4)))
+                }
+            }
         }
         .padding(14)
         .frame(width: 360)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Palette.bg000)
+        .background { Palette.bg000.overlay { dismissArea } }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: app.choosingInput)
         .vpWindow()
         .onAppear {
             InputDevices.shared.refresh()
             updates.poll()
             app.refreshChecks()
+        }
+        .onChange(of: app.choosingInput) { _, open in
+            if !open { inputFocused = true }
+        }
+        .onDisappear { app.choosingInput = false }
+    }
+
+    /// Intercept the first click outside the picker, including clicks over controls such as Quit.
+    @ViewBuilder private var dismissArea: some View {
+        if app.choosingInput {
+            Button(action: closeInputs) {
+                Color.clear.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// Keep the launcher and footer reachable even on a laptop with many tracks.
+    private var content: some View {
+        let available = (NSScreen.main?.visibleFrame.height ?? 800) - (updates.available == nil ? 198 : 256)
+        let height = max(160, available)
+        return ViewThatFits(in: .vertical) {
+            sections.fixedSize(horizontal: false, vertical: true)
+            ScrollView { sections }.frame(height: height)
+        }
+        .frame(maxHeight: height)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            tracks
+            if app.speaker.state != .idle { section("Now playing") { nowPlaying } }
+            if !app.history.isEmpty { historySection }
+            if app.worstCheck >= .warning { issuesCard }
         }
     }
 
@@ -98,22 +154,24 @@ struct MenuView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 4) {
-            Button("Open Voice Pipes…") { openMain(nil) }
+        VStack(spacing: 6) {
+            Hairline().padding(.bottom, 2)
+            HStack(spacing: 4) {
+                Button { openMain(nil) } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "macwindow").font(.system(size: 13, weight: .medium))
+                        Text("Open main window")
+                    }
+                }
                 .buttonStyle(.vpGhost)
-                .help("Tracks, history and setup in a full window")
-            Button { app.copyReport() } label: { Image(systemName: "doc.on.clipboard") }
-                .buttonStyle(.vpIcon)
-                .help("Copy a report for troubleshooting")
-            Button {
-                openWindow(id: "about")
-                NSApp.activate(ignoringOtherApps: true)
-            } label: { Image(systemName: "info.circle") }
-                .buttonStyle(.vpIcon)
-                .help("About Voice Pipes \(updates.version)")
-            Spacer()
-            Button { NSApp.terminate(nil) } label: { Text("Quit").foregroundStyle(Palette.fgMuted) }
-                .buttonStyle(.vpGhost)
+                .help("Edit tracks, browse history, manage vocabulary and change settings")
+                Spacer()
+                Button { NSApp.terminate(nil) } label: { Text("Quit").foregroundStyle(Palette.fgMuted) }
+                    .buttonStyle(.vpGhost)
+            }
+            .padding(.horizontal, -4)
+            VersionLine(about: { showWindow("about") })
+            .padding(.horizontal, 4)
         }
     }
 
@@ -126,16 +184,21 @@ struct MenuView: View {
         }
     }
 
-    private var tracksSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 0) {
-                SectionLabel("Tracks").fixedSize()
-                Spacer(minLength: 8)
-                MicrophoneMenu(store: app.store, mic: MicrophoneStatus(app))
+    private var tracksHeader: some View {
+        HStack(spacing: 0) {
+            SectionLabel("Tracks").fixedSize().padding(.leading, 4)
+            Spacer(minLength: 4)
+            MicrophoneButton(mic: MicrophoneStatus(app), expanded: app.choosingInput) {
+                app.choosingInput.toggle()
             }
-            .padding(.horizontal, 4)
-            tracks
+            .focused($inputFocused)
+            .onKeyPress(.downArrow) { app.choosingInput = true; return .handled }
         }
+        .padding(.bottom, 5)
+    }
+
+    private func closeInputs() {
+        app.choosingInput = false
     }
 
     private var tracks: some View {
@@ -146,7 +209,6 @@ struct MenuView: View {
                     TrackRow(track: track, state: app.run?.trackID == track.id ? app.run?.phase : nil)
                 }
                 .buttonStyle(.plain)
-                .opacity(track.enabled ? 1 : 0.4)
             }
         }
         .vpCard()
@@ -227,96 +289,13 @@ struct MenuView: View {
     /// Opens the main window, optionally at a section (Setup for problems).
     private func openMain(_ section: MainSection?) {
         if let section { app.mainSection = section }
-        openWindow(id: "main")
+        showWindow("main")
+    }
+
+    private func showWindow(_ id: String) {
+        MenuBarPanel.close()
+        openWindow(id: id)
         NSApp.activate(ignoringOtherApps: true)
-    }
-}
-
-/// Both the menu bar tooltip and the panel show the app default at rest and the actual device during a take.
-struct MicrophoneStatus: Equatable {
-    enum Source: Equatable { case system, selected, fallback(String), recording, voiceover }
-    let source: Source
-    let name: String?
-
-    @MainActor init(_ app: AppState) {
-        if let session = app.voiceover {
-            // The voiceover keeps its own input open during the countdown and review, too.
-            source = session.phase == .recording ? .recording : .voiceover
-            name = session.recorder.deviceName
-        } else if let run = app.run, run.phase == .recording {
-            source = .recording
-            name = run.microphoneUnavailable ? nil : run.microphone
-        } else if let training = app.trainingMicrophone {
-            source = .recording
-            name = training
-        } else {
-            let selection = app.store.input
-            name = InputDevices.shared.resolved(selection)?.name
-            if selection == AudioInputs.system { source = .system }
-            else { source = name == selection ? .selected : .fallback(selection) }
-        }
-    }
-
-    var detail: String {
-        guard let name else { return "No microphone available" }
-        switch source {
-        case .system: return "System input · \(name)"
-        case .selected: return "Microphone · \(name)"
-        case .fallback(let input): return "Using \(name) while \(input) is disconnected"
-        case .recording: return "Recording with \(name)"
-        case .voiceover: return "Voiceover microphone · \(name)"
-        }
-    }
-}
-
-private struct MicrophoneMenu: View {
-    @Bindable var store: TrackStore
-    let mic: MicrophoneStatus
-
-    private var micColor: Color {
-        if mic.name == nil { return Palette.orange }
-        switch mic.source {
-        case .fallback: return Palette.orange
-        case .recording: return Palette.red
-        default: return Palette.purple
-        }
-    }
-
-    var body: some View {
-        Menu {
-            InputPicker.forApp(store).picker(mic.source == .recording ? "Default after recording" : "Voice Pipes input")
-                .pickerStyle(.inline)
-            Picker("Keep Microphone Ready", selection: $store.microphone) {
-                ForEach(MicReadiness.allCases) { option in
-                    Text(option == .afterUse ? "After use (5 min)" : option.label).tag(option)
-                }
-            }
-            .pickerStyle(.menu)
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: mic.name == nil ? "mic.slash" : "mic.fill").foregroundStyle(micColor)
-                if mic.name != nil {
-                    switch mic.source {
-                    case .recording: Text("REC").font(VPFont.label).foregroundStyle(Palette.red)
-                    case .fallback: Text("Fallback ·").font(VPFont.micro).foregroundStyle(Palette.orange)
-                    case .system: Text("System ·").foregroundStyle(Palette.fgMuted)
-                    case .voiceover: Text("Voiceover ·").font(VPFont.micro).foregroundStyle(Palette.fgMuted)
-                    case .selected: EmptyView()
-                    }
-                }
-                Text(mic.name ?? "No microphone").lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-            }
-            .font(VPFont.caption)
-            .foregroundStyle(Palette.purple)
-            .contentShape(Rectangle().inset(by: -4))
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .accessibilityLabel("Microphone")
-        .accessibilityValue(mic.detail)
-        .accessibilityHint("Choose the default input for Voice Pipes")
-        .help(mic.detail)
     }
 }
 
@@ -331,28 +310,49 @@ private struct TrackRow: View {
     /// shows REC in red rock; any other running track a lavender ▶.
     var body: some View {
         HStack(spacing: 8) {
-            Rectangle().fill(recording ? Palette.red : Palette.track(track.colorHex)).frame(width: 7, height: 7)
+            TrackMark(track: track, recording: recording)
             Text(track.name).font(VPFont.body).lineLimit(1)
-            Spacer(minLength: 8)
+                .foregroundStyle(track.enabled || state != nil ? Palette.fg : Palette.fgMuted)
+            Spacer(minLength: 0)
             if recording {
                 Text("REC").font(VPFont.label).tracking(0.9).foregroundStyle(Palette.red)
             } else if state != nil {
                 Text("▶").font(VPFont.caption).foregroundStyle(Palette.purple)
             }
-            ForEach(track.triggers) { trigger in Keycap(text: trigger.combo.display) }
+            if !track.triggers.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    shortcuts(limit: 2)
+                    shortcuts(limit: 1)
+                    shortcuts(limit: 0)
+                }
+                .frame(maxWidth: 154, alignment: .trailing)
+                .fixedSize(horizontal: true, vertical: false)
+            }
         }
         .padding(.horizontal, 12).frame(height: 34)
         .background(hovering || state != nil ? Palette.bg300 : .clear)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .help(track.steps.map(\.kind.chip).joined(separator: " › ")
-              + track.triggers.map { "\n\($0.combo.display): \($0.mode == .hold ? "hold" : $0.mode == .once ? "press once" : "press to start and stop")" }.joined())
+        .help(track.name + (track.enabled ? "" : " · Shortcuts off")
+              + "\n" + track.steps.map(\.kind.chip).joined(separator: " › ")
+              + track.triggers.map { "\n\($0.combo.spokenName) · \($0.mode == .hold ? "hold" : $0.mode == .once ? "press once" : "press to start and stop")" }.joined())
+    }
+
+    private func shortcuts(limit: Int) -> some View {
+        HStack(spacing: 5) {
+            ForEach(track.triggers.prefix(limit)) { trigger in
+                Keycap(combo: trigger.combo, muted: !track.enabled)
+            }
+            if track.triggers.count > limit {
+                Text("+\(track.triggers.count - limit)").font(VPFont.caption).foregroundStyle(Palette.fgMuted)
+            }
+        }
+        .fixedSize()
     }
 }
 
 private struct HistoryRow: View {
     let record: RunRecord
-    @State private var copied = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -366,14 +366,11 @@ private struct HistoryRow: View {
                 Text(record.text).font(VPFont.body).lineLimit(1)
             }
             Spacer()
-            Button {
-                Clipboard.shared.copy(record.text)
-                copied = true
-            } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(copied ? Palette.green : Palette.fgMuted)
+            CopyButton(help: "Copy this history entry", copy: { Clipboard.shared.copy(record.text) }) { result in
+                Image(systemName: result.map { $0 ? "checkmark" : "exclamationmark.triangle" } ?? "doc.on.doc")
+                    .foregroundStyle(result.map { $0 ? Palette.green : Palette.orange } ?? Palette.fgMuted)
             }
             .buttonStyle(.vpIcon)
-            .help(copied ? "Copied" : "Copy")
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
     }

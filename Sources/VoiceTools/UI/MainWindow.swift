@@ -103,17 +103,17 @@ struct MainWindowView: View {
             Section {
                 ForEach(app.store.tracks) { track in
                     sidebarItem(.track(track.id)) {
-                        HStack(spacing: 8) {
-                            Rectangle().fill(Palette.track(track.colorHex)).frame(width: 7, height: 7)
-                            Text(track.name).lineLimit(1).help(track.name)
-                            Spacer(minLength: 4)
+                        HStack(spacing: 6) {
+                            TrackMark(track: track)
+                            Text(track.name).lineLimit(1)
+                                .foregroundStyle(track.enabled ? Palette.fg : Palette.fgMuted)
+                            Spacer(minLength: 0)
                             if track.usesOpenRouter, !app.hasOpenRouterKey {
                                 KeyTag(text: "NEEDS KEY").help("Needs an OpenRouter key: add one in Setup → Connections")
                             } else if let combo = track.triggers.first?.combo {
-                                Keycap(text: combo.display)
+                                Keycap(combo: combo, muted: !track.enabled)
                             }
                         }
-                        .opacity(track.enabled ? 1 : 0.4)
                         .help(track.enabled ? track.name : "\(track.name) (off)")
                     }
                     .overlay(RightClickArea { point in
@@ -837,13 +837,28 @@ struct VersionFooter: View {
 /// menu bar panel's last line.
 struct VersionLine: View {
     @EnvironmentObject var updates: Updates
+    var about: (() -> Void)?
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 0) {
-            Text("Voice Pipes \(updates.version)").foregroundStyle(Palette.fgMuted)
+            let version = Text("Voice Pipes \(updates.version)")
+            if let about {
+                Button(action: about) {
+                    version.underline(hovering).foregroundStyle(hovering ? Palette.purple : Palette.fgMuted)
+                        .frame(height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                .help("About Voice Pipes and release notes")
+                .accessibilityLabel("About Voice Pipes \(updates.version)")
+            } else {
+                version.foregroundStyle(Palette.fgMuted)
+            }
             status
             Spacer(minLength: 12)
-            action
+            // The panel already has a prominent Install button in its update card.
+            if about == nil || updates.available == nil { action }
         }
         .font(VPFont.caption).lineLimit(1)
         .onAppear { updates.poll() }
@@ -853,11 +868,11 @@ struct VersionLine: View {
         if let available = updates.available {
             Text(" · \(available) available").foregroundStyle(Palette.purple)
         } else if !updates.enabled {
-            Text(" · updates off in this build").foregroundStyle(Palette.comment).help(Updates.noFeed)
+            Text(" · updates off in this build").foregroundStyle(Palette.fgMuted).help(Updates.noFeed)
         } else if updates.checking {
-            Text(" · checking…").foregroundStyle(Palette.comment)
+            Text(" · checking…").foregroundStyle(Palette.fgMuted)
         } else if let checked = updates.checkedAt {
-            Text(" · up to date").foregroundStyle(Palette.comment)
+            Text(" · up to date").foregroundStyle(Palette.fgMuted)
                 .help("Up to date as of \(checked.formatted(date: .omitted, time: .shortened))")
         }
     }
@@ -869,7 +884,7 @@ struct VersionLine: View {
                 .help("Downloads, checks the signature and relaunches; takes a few seconds")
         } else if updates.enabled {
             Button("Check now") { updates.poll(force: true) }.buttonStyle(.plain)
-                .font(VPFont.label).foregroundStyle(updates.checking ? Palette.comment : Palette.purple)
+                .foregroundStyle(updates.checking ? Palette.comment : Palette.purple)
                 .disabled(updates.checking)
         }
     }

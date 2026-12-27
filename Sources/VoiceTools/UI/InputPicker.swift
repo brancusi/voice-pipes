@@ -36,6 +36,13 @@ final class InputDevices {
         input != AudioInputs.system && !devices.contains { $0.name == input }
     }
 
+    /// The saved choice is still useful when unplugged. The system input takes over until it returns.
+    func choices(including selection: String?) -> [String] {
+        var choices = [AudioInputs.system] + devices.map(\.name)
+        if let selection, disconnected(selection) { choices.append(selection) }
+        return choices
+    }
+
     func resolved(_ input: String) -> AudioInputs.Device? {
         devices.first { $0.name == input } ?? system
     }
@@ -50,7 +57,7 @@ final class InputDevices {
 /// Setup → Microphone. A mic that's named but not connected stays listed (and records from the system's meanwhile).
 struct InputPicker: View {
     @Binding var selection: String?
-    /// The app's input; nil when this picker sets it (Setup and the menu bar).
+    /// The app's input, nil when this picker sets it in Setup.
     var appDefault: String?
     private let inputs = InputDevices.shared
 
@@ -60,25 +67,18 @@ struct InputPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            picker("Input").labelsHidden().frame(maxWidth: 320)
-                .onAppear { inputs.refresh() }
+            Picker("Input", selection: $selection) {
+                if let appDefault {
+                    Text("App default · \(inputs.label(appDefault))").tag(String?.none)
+                }
+                ForEach(inputs.choices(including: selection), id: \.self) { name in
+                    let bluetooth = inputs.devices.first { $0.name == name }?.bluetooth == true
+                    Text(inputs.label(name) + (bluetooth ? " · Bluetooth" : "")).tag(String?.some(name))
+                }
+            }
+            .labelsHidden().frame(maxWidth: 320)
+            .onAppear { inputs.refresh() }
             if let note { Text(note).font(VPFont.caption).foregroundStyle(Palette.fgMuted).fixedSize(horizontal: false, vertical: true) }
-        }
-    }
-
-    /// Also shown inline in the menu bar's microphone menu.
-    func picker(_ title: String) -> some View {
-        Picker(title, selection: $selection) {
-            if let appDefault {
-                Text("App default · \(inputs.label(appDefault))").tag(String?.none)
-            }
-            Text(inputs.label(AudioInputs.system)).tag(String?.some(AudioInputs.system))
-            ForEach(inputs.devices, id: \.name) { device in
-                Text(device.name + (device.bluetooth ? " · Bluetooth" : "")).tag(String?.some(device.name))
-            }
-            if let selection, inputs.disconnected(selection) {
-                Text(inputs.label(selection)).tag(String?.some(selection))
-            }
         }
     }
 

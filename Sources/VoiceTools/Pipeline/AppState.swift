@@ -108,6 +108,8 @@ final class AppState {
     var hasOpenRouterKey = Keychain.get(SecretKey.openRouter) != nil
     /// What the main window shows; the menu bar panel sets it to jump straight to Setup.
     var mainSection: MainSection?
+    /// While the input list has focus, the recording's global Escape key should close it first.
+    var choosingInput = false
     /// Enabling this track would clash with another enabled track's hotkey: the main window asks what to do.
     var pendingEnable: Track.ID?
     /// Delete this track? (Asked by the main window: from the sidebar's menu and the Track menu.)
@@ -233,9 +235,7 @@ final class AppState {
         agentRecording = true
         holdMusic(&agentHoldsMusic, true)
         agentCancelled = false
-        cancelHotkey = hotkeys.add(KeyCombo(key: .escape, modifiers: []), { [weak self] pressed in
-            if pressed { self?.agentCancelled = true }
-        })
+        registerCaptureEscape()
     }
 
     func endAgentRecording() {
@@ -442,7 +442,7 @@ final class AppState {
         }
     }
 
-    func copyReport() {
+    func copyReport() -> Bool {
         Clipboard.shared.copy(Diagnostics.report(checks, tracks: store.tracks))
     }
 
@@ -497,10 +497,14 @@ final class AppState {
         unavailableCombos = hotkeys.register(bindings)
         // register() replaced every hotkey, including a reading's shortcuts and a recording's Esc.
         if readingShortcutsOn { setReadingShortcuts(true) }
-        if capture != nil || agentRecording {
-            cancelHotkey = hotkeys.add(KeyCombo(key: .escape, modifiers: []), { [weak self] pressed in
-                if pressed { self?.cancelCapture() }
-            })
+        if capture != nil || agentRecording { registerCaptureEscape() }
+    }
+
+    private func registerCaptureEscape() {
+        cancelHotkey = hotkeys.add(KeyCombo(key: .escape, modifiers: [])) { [weak self] pressed in
+            guard let self, pressed else { return }
+            if self.choosingInput { self.choosingInput = false }
+            else { self.cancelCapture() }
         }
     }
 
@@ -631,9 +635,7 @@ final class AppState {
         if let pause { endAtPause(pause, started: started) }
         run?.phase = .recording
         run?.recordingStarted = Date()
-        cancelHotkey = hotkeys.add(KeyCombo(key: .escape, modifiers: []), { [weak self] pressed in
-            if pressed { self?.cancelCapture() }
-        })
+        registerCaptureEscape()
     }
 
     /// How long a pause ends a Once take.

@@ -492,6 +492,15 @@ a:hover {
 .docs-pager__link--next { grid-column: 2; align-items: flex-end; text-align: right; }
 
 /* Markdown: docs pages and blog posts */
+.panel-guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+  justify-items: center;
+}
+.panel-guide img { width: 100%; max-width: 360px; height: auto; align-self: start; }
+.panel-guide figcaption { grid-column: 1 / -1; font-size: 13px; line-height: 20px; color: var(--fg-muted); }
+
 .prose { max-width: 80ch; min-width: 0; font-size: 15px; line-height: 26px; }
 .prose > * { margin: 0 0 18px; }
 .prose > :last-child { margin-bottom: 0; }

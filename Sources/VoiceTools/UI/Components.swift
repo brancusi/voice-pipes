@@ -2,6 +2,32 @@ import AppKit
 import CoreText
 import SwiftUI
 
+/// Transient feedback for explicit copies. Repeated clicks restart the timer.
+struct CopyButton<Label: View>: View {
+    let help: String
+    let copy: () -> Bool
+    @ViewBuilder let label: (Bool?) -> Label
+    @State private var result: Bool?
+    @State private var count = 0
+
+    var body: some View {
+        let message = result.map { $0 ? "Copied" : "Copy failed" } ?? help
+        Button {
+            result = copy()
+            count += 1
+        } label: {
+            label(result)
+        }
+        .help(message)
+        .accessibilityLabel(message)
+        .task(id: count) {
+            guard result != nil else { return }
+            do { try await Task.sleep(for: .seconds(1.6)) } catch { return }
+            result = nil
+        }
+    }
+}
+
 // Shared pieces of the design system (README → components): cards, check codes, the segmented control, fields,
 // checkboxes, filter chips and the pixel headline. Screens build from these instead of restyling system controls.
 

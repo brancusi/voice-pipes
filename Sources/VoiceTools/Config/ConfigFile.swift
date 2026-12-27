@@ -898,15 +898,20 @@ enum ConfigFile {
         #    speak        model = pocket | supertonic | macos | an OpenRouter speech model
         #                 voice = see `vp voices --model <model>` · speed = 0.6–2.0           text → —
         #    show-hud     shows the text at the bottom of the screen           text → text
+        #    teleprompter records you reading a script · countdown = 0–10 seconds (default 3)
+        #                 folder (default "~/Movies/Voiceovers") · format = wav | m4a · optional input as above
+        #                 output = timings (JSON) | transcript | audio (file path)          text → text
         #    save-audio   saves the recording: folder (default "~/Music/Voice Pipes") · format = wav | flac
         #                 | m4a | mp3 (mp3 needs LAME or ffmpeg) · output = audio | path
         #                                                         audio → audio (output = path: → text)
         #
         #  Settings (top of the file)
         #    [settings]          appearance = auto | daylight | sundown
-        #                        microphone = always | after-use | off (kept open between takes: instant start)
+        #                        microphone = always | after-use | off (open for instant starts, for 5 minutes
+        #                        after a take, or only during use). Bluetooth mics close between takes.
         #                        pause_music = true | false (pause Apple Music and Spotify while you record)
-        #                        input = "system" | a mic's name (`vp inputs`): which mic tracks record from
+        #                        input = "system" | a mic's name (`vp inputs`). Also set beside Tracks in the
+        #                        menu bar panel. A block's own input overrides this default.
         #    [settings.agents]   read_aloud = off | long | attention | all · long_text = characters (default 600)
         #                        what agents read aloud without being asked (`vp agents read-aloud <mode>` sets it)
         #    [settings.archive]  enabled = true | false · folder = a path (default "~/Documents/Voice Pipes")

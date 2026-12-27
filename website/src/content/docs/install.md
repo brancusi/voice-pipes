@@ -2,7 +2,7 @@
 title: "Install from a terminal"
 nav: "Install"
 description: "Install Voice Pipes, the vp command and the agent skill with one line, or link vp to an app you already have. Requirements, options, what the installer checks, permissions, updates and uninstalling."
-order: 1
+order: 2
 ---
 
 `vp` is not a separate download. It is the Voice Pipes app's own binary, linked onto your `PATH` under the names
@@ -100,8 +100,9 @@ target folder, it is left alone and the installer stops with an error after inst
 macOS doesn't let a script grant Microphone or Accessibility access, so on the first launch Voice Pipes opens
 **Welcome to Voice Pipes** and asks for them one at a time:
 
-- **Microphone**: records while you use a hotkey, and for `vp listen`, `vp ask` and microphone tracks. It records
-  from the Mac's input unless you pick a mic in Setup → Microphone (or per track); `vp inputs` lists them.
+- **Microphone** gives Voice Pipes access to record tracks, voiceovers, `vp listen` and `vp ask`. It follows
+  the Mac’s input by default. Click the mic beside **Tracks** to [choose an input and when it stays open](/docs/menu-bar).
+  `vp inputs` lists the names.
 - **Accessibility**: pastes at your cursor and reads the selected text.
 
 **Open Settings…** opens the right Privacy & Security page with a small helper beside it. If Voice Pipes isn't in
@@ -125,7 +126,7 @@ running it only reports the config; any command that needs the app starts it.
 
 If you installed from the DMG, either:
 
-- In the app: **Open Voice Pipes… → Setup → Command line and agents → Install command-line tool**. It links `vp`
+- In the app: **Open main window → Setup → Command line and agents → Install command-line tool**. It links `vp`
   into `/usr/local/bin` (macOS asks for your password once) or, if you decline, `~/.local/bin`, and installs the
   agent skill. The same step is in the first-run window.
 - Or from a terminal, without a password, by running the app's binary with `--cli`:
@@ -145,13 +146,14 @@ vp --version
 vp
 ```
 
-`vp --version` prints the app's version (1.17.20 as of this page). `vp` on its own prints live state: whether the app is running, the config's health, your tracks and what to run
+`vp --version` prints the app's version (1.24.0 as of this page). `vp` on its own prints live state: whether the app is running, the config's health, your tracks and what to run
 next. The [CLI reference](/docs/cli) has every command.
 
 ## Updates
 
-The app updates itself: it checks for a new version every 5 minutes, and when one is out the menu bar panel offers
-**Install…** (so does the bar along the bottom of the main window, with **Check now**). `vp update` checks now. Because `vp` is a link to the app's binary, it is updated with the app.
+Voice Pipes checks every five minutes. Click **Check now** in the panel or run `vp update` to check sooner.
+When a release is ready, **Install…** appears at the top of the panel and in the main window’s bottom bar.
+`vp` points to the app’s binary, and the installed app refreshes its [agent skill](/docs/agents) on launch.
 Permissions carry over between versions.
 
 The rest follows the app each time it starts: it refreshes the installed [agent skill](/docs/agents#install-the-skill)

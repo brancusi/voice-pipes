@@ -134,18 +134,29 @@ the setup here (`wrangler.jsonc`):
 | --- | --- |
 | Worker | `voice-pipes-website` (no script, assets only) |
 | Custom domain | `voicepipes.app`. Deploying attaches it, and Cloudflare creates the DNS record and certificate |
-| Zone | `voicepipes.app` is on Cloudflare nameservers; it had no DNS records on 2026-10-02 |
-| Account | Whichever account the Wrangler login uses. It must be the one holding the `voicepipes.app` zone (`account_id` is unset) |
+| Zone | `voicepipes.app` is the production hostname on Cloudflare |
+| Account | Use the account that holds the `voicepipes.app` zone. The project leaves `account_id` unset. |
 | workers.dev | Production isn't (`workers_dev: false`); Previews are, at `<preview>-voice-pipes-website.<subdomain>.workers.dev` with `X-Robots-Tag: noindex` |
 
 To publish an approved version:
 
-1. `npm ci && npm run verify`
-2. Log in to the Cloudflare account that holds `voicepipes.app` (`npx wrangler login`, or a `CLOUDFLARE_API_TOKEN`
-   allowed to edit Workers scripts and the zone's Workers routes and DNS).
-3. `npx wrangler deploy` publishes `dist/` to production and attaches `voicepipes.app` on the first run.
+1. From `website/`, run `npm ci && npm run verify`, then `npx wrangler deploy --dry-run`. The homepage reads
+   the repository’s release notes, so publish an app release first when the changelog includes that release.
+2. Use `npx wrangler login` or a scoped `CLOUDFLARE_API_TOKEN` for the account that owns `voicepipes.app`.
+3. `npx wrangler deploy` publishes `dist/` to the existing Worker. The tagged app release does not run this step.
+4. Verify the homepage changelog, `/docs/menu-bar`, `/llms.txt`, the `/install` redirect, the 404 page and
+   the latest signed download.
 
-Still to set up when the site goes live:
+If this machine uses the separate Cloudflare CLI (`cf`) login, `cf auth login --device --no-browser` allows
+approval on another machine. Use `cf zones list --name voicepipes.app` to select the owning account and
+`cf workers deployments list --script-name voice-pipes-website` to check the existing Worker. To publish
+assets alone with this login, use a separate static build directory with the same Worker settings as
+`wrangler.jsonc`. Check `cf workers versions create ./dist --dry-run`, compare the resulting assets with
+`dist/` and verify the domain, routing and 404 settings. Upload with `cf workers versions create --prebuilt`
+and deploy that version to the existing Worker with `cf workers deployments create`. This leaves the triggers
+and DNS in place. The two CLIs use separate login profiles.
+
+Optional hosting changes:
 
 - **www.voicepipes.app.** A Custom Domain only answers its exact hostname, so `www` needs a proxied DNS record and a
   redirect rule to the apex in the zone

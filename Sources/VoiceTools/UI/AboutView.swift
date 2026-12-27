@@ -26,7 +26,7 @@ struct AboutView: View {
                     HStack(spacing: 10) {
                         ForEach(Array(hotkeys.enumerated()), id: \.offset) { index, item in
                             if index > 0 { Text("·").foregroundStyle(Palette.comment) }
-                            Keycap(text: item.0)
+                            Keycap(combo: item.0)
                             Text(item.1.lowercased()).foregroundStyle(Palette.fgMuted)
                         }
                     }
@@ -50,9 +50,9 @@ struct AboutView: View {
     }
 
     /// The first hotkey of up to three enabled tracks.
-    private var hotkeys: [(String, String)] {
+    private var hotkeys: [(KeyCombo, String)] {
         Array(app.store.tracks.filter(\.enabled).compactMap { track in
-            track.triggers.first.map { ($0.combo.display, track.name) }
+            track.triggers.first.map { ($0.combo, track.name) }
         }.prefix(3))
     }
 }

@@ -61,6 +61,18 @@ struct KeyCombo: Codable, Hashable {
         return order.filter { modifiers.contains($0.0) }.map(\.1) + [Self.name(for: key.code)]
     }
 
+    /// Read the shortcuts in the same order they appear, including special keys such as ⌦.
+    var spokenName: String {
+        let names = KeyNames.modifierNames.compactMap { modifiers.contains($0.1) ? $0.0.capitalized : nil }
+        let keyName: String
+        if Self.specialNames[Int(key.code)] != nil, let named = KeyNames.named.first(where: { $0.1 == Int(key.code) }) {
+            keyName = named.0.replacingOccurrences(of: "-", with: " ").capitalized
+        } else {
+            keyName = Self.name(for: key.code)
+        }
+        return (names + [keyName]).joined(separator: " ")
+    }
+
     /// A function key (F1–F20) works alone; anything else needs a modifier, or it would take over plain typing.
     var isUsableAlone: Bool { Self.specialNames[Int(key.code)]?.hasPrefix("F") == true }
 

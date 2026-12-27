@@ -279,7 +279,7 @@ enum AgentsInstaller {
     private static let skillGuide = """
         ---
         name: voice-pipes
-        description: Use the user's Voice Pipes app through the `vp` CLI and its config file. Build a new voice pipeline ("track") or change one from a plain-language request (blocks such as transcribe, LLM, Jev branch/route, HTTP, speak, paste, edited in ~/.config/voice-pipes/config.toml and checked with `vp config check`); run tracks with text (`vp run <id> --text`); speak to the user (`vp say`), ask them aloud and get the spoken answer (`vp ask`), transcribe (`vp listen`, `vp transcribe`); and read long text aloud in a HUD they can follow and steer. Follow the user's read-aloud preference (`vp agents read-aloud`): it may ask you to read summaries or anything needing their attention out loud. Use when the user mentions Voice Pipes, tracks, pipelines, hotkeys, dictation, vocabulary, reading aloud, voice notes, says "read this to me", or wants to hear or be asked something.
+        description: "Use Voice Pipes on macOS through the vp CLI. Help with microphone selection and readiness, keyboard shortcuts, dictation, vocabulary, speech, voiceovers, recording to a file and the menu bar panel. Build, check or run voice pipelines (tracks) using config.toml and vp, including transcription, LLM, Jev routing, HTTP, paste and speak blocks. Use when the user asks Voice Pipes to listen, transcribe, speak, ask a question aloud, read text or change a track. Check vp agents read-aloud for the user’s standing preference."
         ---
 
         # Voice Pipes (`vp`)
@@ -310,12 +310,14 @@ enum AgentsInstaller {
           and follows them; they retake (R), play back (Space), keep (Return) or cancel (Esc). It prints the audio
           path and `<take>.timings.json`: script words, sentences and `[id]` markers (hidden from the card) with times.
           `--note "Recording 2 of 7 · the summary"` shows the user a line of their own above the script (not read).
+          `--input "<mic>"` overrides the app input for that take. Pass the returned `audio` and `timings`
+          paths to `vp play` and `--transcript` to review it. Check `accepted` before using the files.
           The same thing is a block (`type = "teleprompter"`) for tracks: text in, the timings JSON (or transcript,
           or the take's path) out.
         - `vp play voiceover.mp3 --transcript voiceover.alignment.json` plays an audio file with its text in the
           follow-along card (`vp open reading` first) and waits until done; pause, stop, next, prev and speed work
           on it. The transcript is ElevenLabs `/with-timestamps` alignment JSON or
-          `{"text": "…", "words": [{"word", "start"}]}`; without one, Parakeet transcribes the file.
+          `{"text": "Hello", "words": [{"word": "Hello", "start": 0}]}`; without one, Parakeet transcribes the file.
 
         ## Read aloud: the user's standing preference
 
@@ -439,8 +441,25 @@ enum AgentsInstaller {
           `vp tracks duplicate <id> [--name "…"]` copies it right below (switched off, so its hotkey doesn't clash);
           give the copy its own hotkey, then `vp tracks enable <id>`. `enable` refuses with `hotkey_clash` when an
           enabled track already uses that hotkey (`--force` overrides; only one of them would run).
-        - Mics: `vp inputs` lists them by the names `input` takes, and which tracks use each.
         - Vocabulary: `vp vocab add "Kubernetes" --heard "cuban eighties, cube or netties"`; `vp vocab test "…"`.
+
+        ## Microphones and the menu bar
+
+        - `vp inputs` lists input names, the saved `app_input`, the Mac’s current default and which microphone
+          tracks use each. A saved choice can be offline. For the mic in use, hover over the Voice Pipes icon
+          or run `vp open menu` and look beside **Tracks**. **REC** follows the actual recording, including
+          track overrides. **Fallback** names the temporary input while a saved mic is offline.
+        - Click the mic name to choose **System default** (follow macOS) or a named mic for Voice Pipes.
+          In config.toml set `input = "system"` or the exact device name under `[settings]`. A `microphone`
+          or `teleprompter` block with its own `input` overrides this. Omit that field to inherit the app choice.
+          Changing the app default leaves the current take alone. Check edits with `vp config check`.
+        - **Keep microphone ready** maps to `[settings] microphone`. `"always"` keeps the mic open for fast
+          starts, `"after-use"` for five minutes after a take, and `"off"` only during use. macOS shows its
+          orange indicator while a mic is open. Bluetooth inputs stay closed between takes in all three modes.
+        - **Open main window** leads to Tracks, History, Vocabulary and Setup. Outlined track markers mean
+          shortcuts are off. Hover for all shortcuts. Click the version for About and release notes.
+          **Setup → Copy diagnostic report** includes the Mac name, checks, track names and shortcuts.
+          [Panel and input guide](https://voicepipes.app/docs/menu-bar)
 
         ## Show the user (no screen access needed)
 
@@ -452,11 +471,11 @@ enum AgentsInstaller {
           `url`, `headers`, `body`, `response_field`, `template`; a route's `name`, `when`, `prompt`).
           `--section title|triggers|pipeline` scrolls to a part.
         - `vp open history [--track <id>] [--search "…"] [--run <n>]`, `vp open vocabulary [--word "…"] [--add]`,
-          `vp open setup [--section checks|connections|cli|models|microphone|appearance|reading|updates] [--field openrouter-key]`,
+          `vp open setup [--section checks|connections|cli|models|microphone|archive|appearance|reading|updates|uninstall] [--field openrouter-key]`,
           `vp open onboarding [--step welcome|permissions|models|keys|agents|try]`, `vp open menu` (the menu bar
           panel), `vp open about`.
         - `--background` shows a window without taking the keyboard from the user's current app.
-        - `vp close main|menu|about|onboarding|sheet|all`.
+        - `vp close main|menu|reading|about|onboarding|sheet|all`.
         - Building a track for the user: `vp open track <id>` first, then edit config.toml. Each save flashes what
           changed in the open editor and opens a single new or changed block, so they watch it take shape. Finish
           with `vp run <id> --text "…"` to demo it, or `vp say` to explain it.

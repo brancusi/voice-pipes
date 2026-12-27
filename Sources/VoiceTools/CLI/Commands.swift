@@ -625,15 +625,22 @@ enum VPCommands {
         let system = AudioInputs.systemDevice()?.name
         let (config, _) = loadConfig()
         let appInput = config?.input ?? AudioInputs.system
-        var used: [String: [String]] = [:]
+        // Include a disconnected default even if every track has its own override.
+        var used: [String: [String]] = [appInput: []]
         for track in config?.tracks ?? [] {
             guard case .microphone(let input)? = track.steps.first?.kind else { continue }
             used[input ?? appInput, default: []].append(ConfigFile.slug(track.name))
         }
         var rows: [[Out]] = [[.string(AudioInputs.system), .string(system.map { "follows macOS, now \($0)" } ?? "follows macOS"),
                               .bool(true), .string((used[AudioInputs.system] ?? []).joined(separator: " "))]]
+        // Describe the policy. Listing a device doesn't mean it's open or recording.
+        let readiness: String = switch config?.microphone ?? .always {
+        case .always: "instant start when kept ready"
+        case .afterUse: "kept ready for 5 minutes after use"
+        case .off: "opens when you record"
+        }
         for device in AudioInputs.all() {
-            rows.append([.string(device.name), .string(device.bluetooth ? "Bluetooth: starts a moment after the press (not kept ready)" : "kept ready"),
+            rows.append([.string(device.name), .string(device.bluetooth ? "Bluetooth: starts a moment after the press (not kept ready)" : readiness),
                          .bool(true), .string((used[device.name] ?? []).joined(separator: " "))])
         }
         for (name, tracks) in used where name != AudioInputs.system && !AudioInputs.isConnected(name) {

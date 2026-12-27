@@ -3,6 +3,8 @@ import Foundation
 /// JSON Schemas for config.toml and vocabulary.toml, written beside them so editors (Taplo, Even Better TOML) and
 /// agents can validate before saving. `vp config schema` prints the config one.
 enum ConfigSchema {
+    private static let readingActions = "^(" + ReadingSettings.Action.allCases.map(\.rawValue).joined(separator: "|") + ")$"
+
     static let config = #"""
     {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -19,6 +21,15 @@ enum ConfigSchema {
           "additionalProperties": false,
           "properties": {
             "appearance": { "enum": ["auto", "daylight", "sundown"], "default": "auto", "description": "auto follows macOS; the HUD stays dark either way." },
+            "agents": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "When agents should read replies aloud (vp agents read-aloud).",
+              "properties": {
+                "read_aloud": { "enum": ["off", "long", "attention", "all"], "default": "attention" },
+                "long_text": { "type": "integer", "minimum": 50, "default": 600, "description": "Length threshold in characters." }
+              }
+            },
             "archive": {
               "type": "object",
               "additionalProperties": false,
@@ -28,7 +39,25 @@ enum ConfigSchema {
                 "folder": { "type": "string", "minLength": 1, "default": "~/Documents/Voice Pipes", "description": "Where the files go; ~ is your home folder." }
               }
             },
-            "input": { "type": "string", "minLength": 1, "default": "system", "description": "Which mic tracks record from: \"system\" (follows macOS) or a mic's name (`vp inputs`). A track's Microphone block can name its own." },
+            "reading": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Keyboard controls while reading aloud (vp reading).",
+              "properties": {
+                "take_keys": { "enum": ["always", "hover", "click", "never"], "default": "always" },
+                "click_away": { "enum": ["keep-reading", "stop"], "default": "keep-reading" },
+                "global": {
+                  "type": "object",
+                  "description": "One shortcut per action, available in any app during a reading.",
+                  "additionalProperties": false,
+                  "patternProperties": { "\#(readingActions)": { "type": "string" } }
+                }
+              },
+              "patternProperties": {
+                "\#(readingActions)": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+              }
+            },
+            "input": { "type": "string", "minLength": 1, "default": "system", "description": "Choose the app input beside Tracks in the menu bar panel. Use \"system\" to follow macOS or a name from vp inputs. Microphone and Teleprompter blocks can override it." },
             "pause_music": { "type": "boolean", "default": false, "description": "Pause Apple Music and Spotify while you record (a hotkey take, `vp listen`, `vp ask`), and resume what was playing when the recording ends. macOS asks once to let Voice Pipes control each player." },
             "microphone": { "enum": ["always", "after-use", "off"], "default": "always", "description": "Keep the microphone open between takes so a take starts instantly and keeps the half second before the press: always, for 5 minutes after each take, or off (opened per take). Bluetooth mics are never kept open." }
           }

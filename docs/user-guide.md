@@ -31,7 +31,7 @@ launch; those can't be granted from a script.
 ## Tracks
 
 A **track** is a pipeline: an input, any number of steps, and an output, started by one or more hotkeys. You
-build tracks in **Open Voice Pipes… → Tracks**. Four come by default:
+build tracks in **Open main window → Tracks**. Four come by default:
 
 | Track | Trigger | Pipeline |
 |---|---|---|
@@ -58,8 +58,8 @@ A track can have any number of hotkeys, each one of:
   text (read the page aloud, summarize what's selected) runs again on each press: pressing while it reads stops that
   and starts over with whatever is selected now, where Toggle would pause.
 
-Esc cancels a recording. While a run is processing, other triggers are ignored so they can't land in the middle of
-it (the HUD says *busy*); click **×** on the HUD (or run `vp stop`) to stop it. A stopped run still goes into History
+Esc cancels a recording. If the microphone list is open, the first Esc closes the list.
+While a run is processing, other triggers are ignored so they can’t land in the middle of it (the HUD says *busy*); click **×** on the HUD (or run `vp stop`) to stop it. A stopped run still goes into History
 with the text it had, marked *Stopped*. Pressing a track's trigger while it's **speaking** pauses, and again resumes from the
 same word. A trigger that another app already owns, or that two tracks share, shows a warning in the editor (naming
 the other track) and in Setup → Checks. Modifier-only keys (like Right ⌘ alone) aren't supported.
@@ -132,7 +132,7 @@ On-device models download once on first use and load when the app starts if a tr
 
 ## Vocabulary and Fix words
 
-**Open Voice Pipes… → Vocabulary** holds words transcription keeps getting wrong. Each row:
+**Open main window → Vocabulary** holds words transcription keeps getting wrong. Each row:
 
 - **Write** — the spelling you want, e.g. `Claude Code`.
 - **Heard as** — what comes out instead, comma-separated, e.g. `cloud code, clawed code`. The count button beside it
@@ -192,16 +192,33 @@ The Wrangler, the Voice Pipes cowboy, in his hat. While you're recording he rais
 his hat. A dot appears when an update is waiting, a speaker shows while something is read aloud, and a warning
 triangle means Setup needs attention.
 
-Hover over the Wrangler to see the microphone, or click him and look beside **Tracks**. Click the mic name to
-choose a **Voice Pipes input**. **System** follows the Mac's input and shows its name. Choosing a specific mic
-leaves other apps alone. If it disconnects, **Fallback** shows the mic Voice Pipes will use until it returns.
-During a take, **REC** shows the actual input, including a track's own choice. Switching the default leaves the
-current recording and track overrides alone. For vocabulary training, the new input applies when you start a
-new series of takes.
+Hover over the icon to see the current input. Click the icon (or run `vp open menu`) for the launcher.
+Click a track to run it. A hollow square and muted shortcut mean its hotkeys are off. Hover over any track
+to see its steps and every shortcut spelled out, including those behind a `+N` count.
 
-The same menu has **Keep Microphone Ready**. macOS can show its own orange microphone control while the mic is
-open. Choose **Off** to close it between takes, or **After use** to keep it ready for five minutes. A closed mic
-takes a moment to start. These choices also appear in **Setup → Microphone**.
+### Choosing the microphone
+
+Click the mic name beside **Tracks**. The list follows **Sundown** or **Daylight** and updates as you connect
+devices. Choose **System default** to follow your Mac. The second line names that input. Choose a named mic to
+use it only in Voice Pipes. The checkmark marks your saved choice.
+
+- **Fallback** names the mic in use while your choice is **Offline**. Voice Pipes switches back when it returns.
+- **REC** names the mic recording now. A track’s own Microphone or Teleprompter block can override the app
+  default. Changing the default leaves that override and the current take alone. Vocabulary training uses the
+  new choice at the start of a new series.
+- With the list open, use ↑ and ↓ or type the first letter to highlight a choice. Return or Space selects it.
+  Esc or a click elsewhere in the panel closes the list. ← and → change readiness immediately.
+
+Under **Keep microphone ready**, choose **Always** for instant starts, **After use** to keep the mic open for
+five minutes after a take, or **Off** to release it between takes. A closed mic takes a moment to start.
+Bluetooth mics close between takes in every mode. macOS shows its own orange microphone control while an app
+is using the mic. These settings are also in **Open main window → Setup → Microphone**.
+
+### Opening the full app
+
+**Open main window** takes you to the track editor, History, Vocabulary and Setup. The panel’s History copy
+buttons copy just that result and briefly show a checkmark. Click the version for About or **Check now** to
+look for an update. When an update is ready, **Install…** appears at the top of the panel.
 
 **Appearance** (Setup → Appearance): **Auto** follows your Mac, **Daylight** is always light (bone paper and ink),
 **Sundown** is always dark (desert earth, sunset accents). The HUD stays dark either way.
@@ -274,14 +291,16 @@ how long you waited for the last words after release.
 prints a run's log; `vp history usage` the totals for today, 7 and 30 days. Runs from before 1.7.2 have no log.
 ## About
 
-**About Voice Pipes** (the ⓘ button in the menu bar panel's footer, or the app menu while the window is open) shows
-the version, your first few hotkeys, **Release notes** and **Check for updates**.
+Click the version at the bottom of the panel or choose **About Voice Pipes** in the app menu while the main
+window is open. About shows the version, your first few hotkeys, **Release notes** and **Check for updates**.
 
 ## Setup
 
 - **Checks** — Microphone, Accessibility, Parakeet, on-device voices, OpenRouter key (validated live), shortcut
   clashes, track errors. **Fix…** on a permission clears any stale entry macOS kept from an older build, asks
-  again and opens the right Settings page. **Copy report** puts a plain-text summary on the clipboard.
+  again and opens the right Settings page. **Copy diagnostic report** in the Setup toolbar copies the Mac name,
+  app and macOS versions, check results, track names, shortcuts and block types. The button confirms the copy.
+  Review the report before sharing it.
 - **Connections** — OpenRouter and TypeSafe (Jev), each with what it's used for and a status (OpenRouter's key is
   checked live). A saved key shows masked, e.g. `sk-or-v1-••••••••••••3f9a`. To replace it, paste (⌘V, or the
   **Paste** button, which fills the field from the clipboard) or type the new key: it stays in the field, with a
@@ -296,7 +315,7 @@ the version, your first few hotkeys, **Release notes** and **Check for updates**
   so your first word isn't clipped. macOS indicates microphone use while it's open. With *Off*, the mic opens when
   you press: 0.15–0.5 s later, depending on the mic. Bluetooth headsets are never kept open, because that would put
   them in call mode, so a track set to a headset starts a moment after you press; a track on the laptop's mic stays
-  instant. Every mic an enabled track uses is kept ready. Same as `input` and `microphone` under `[settings]` in
+  instant. Readiness applies to the inputs used by enabled tracks. Same as `input` and `microphone` under `[settings]` in
   config.toml, and `input = "…"` in a track's microphone block; `vp inputs` lists the names.
   **Pause music while recording** (off by default): Apple Music and Spotify pause while you record (a hotkey take,
   `vp listen`, `vp ask`) and resume when the recording ends; a player that wasn't playing is left alone. macOS asks
@@ -313,7 +332,7 @@ the version, your first few hotkeys, **Release notes** and **Check for updates**
   `--to <folder>` writes a copy anywhere else, app running or not.
 - **Updates** — version and **Check now**. The bar along the bottom of the main window shows the same: the version,
   *up to date* (hover for when it last checked) with **Check now**, or *x.y.z available* with **Install…**.
-  The menu bar panel's last line shows it too.
+  The panel shows the status at the bottom and offers **Install…** at the top when an update is ready.
 
 ## The config file
 
@@ -361,12 +380,13 @@ the background.
 | Command | Does |
 |---|---|
 | `vp` | Live state: the app, config health, tracks, what to run next |
+| `vp inputs` | List the app default, the Mac’s current input, device names and microphone tracks. To see the mic recording now, run `vp open menu` and look for **REC**. |
 | `vp status` | Permissions, on-device models, keys (masked), problems |
 | `vp tracks` · `tracks show <id>` · `tracks enable/disable <id>` · `tracks duplicate <id>` | List, inspect, switch tracks on or off (enable refuses a hotkey clash without `--force`), copy one (starts off) |
 | `vp run <id> [--text "…"]` | Run a track. Text (or piped text) starts at its first block that takes text; a microphone track without text records until you stop talking. Prints the final text |
 | `vp say "…" [--model --voice --speed]` | Speak (default Pocket TTS on this Mac) |
 | `vp play <file> [--transcript <json>] [--speed]` | Play an audio file with its text in the follow-along card (ElevenLabs alignment or a word list; without one, Parakeet transcribes it) |
-| `vp record-vo --script <file\|-> --out <take.wav>` | Teleprompter: the script in the HUD follows you as you read; retake, play back, keep. Writes the take and `<take>.timings.json` (word, sentence and `[marker]` times) |
+| `vp record-vo --script <file\|-> --out <take.wav\|.m4a> [--input --countdown --title --note]` | Teleprompter: the script in the HUD follows you as you read; retake, play back, keep. Writes the take and `<take>.timings.json` (word, sentence and `[marker]` times) |
 | `vp listen` · `vp ask "<question>"` | Record until you stop talking and print the transcript; `ask` speaks the question first |
 | `vp transcribe <file>` | Transcribe an audio file on this Mac (or `--model <openrouter-id>`) |
 | `vp stop` · `pause` · `resume` | Control speech and recording; `vp stop` also stops a run that's processing |
@@ -379,7 +399,7 @@ the background.
 | `vp auth [login openrouter / set <provider> / remove <provider>]` | Keys (Keychain). `login openrouter` signs in through the browser; `--headless` then `--code <code>` without one |
 | `vp secret [set/remove]` | Your own secrets for http blocks |
 | `vp watch` | Stream run events as they happen |
-| `vp open <target> [--step --route --field --section --track --search --run --word --add --background]` | Show any window, page, block or field: `main`, `menu` (the menu bar panel), `track <id>`, `history`, `vocabulary`, `setup`, `onboarding`, `about`, `config`. What it points at flashes; it answers with what's on screen |
+| `vp open <target> [--step --route --field --section --track --search --run --word --add --background]` | Show any window, page, block or field: `main`, `menu` (the menu bar panel), `reading`, `track <id>`, `history`, `vocabulary`, `setup`, `onboarding`, `about`, `config`. What it points at flashes; it answers with what's on screen |
 | `vp close <target>` · `vp ui` | Close `main`, `menu`, `reading`, `about`, `onboarding`, an open `sheet`, or `all`; print what's on screen |
 | `vp update` | Check for updates |
 | `vp install` · `vp agents install [--hook]` | Put vp on your PATH; install the agent skill (the app also installs it at launch into every agent folder that exists, unless `vp agents uninstall` was run; that leaves `.agent-skill-off` beside config.toml) |

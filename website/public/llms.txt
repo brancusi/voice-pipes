@@ -5,6 +5,7 @@
 
 ## Docs
 
+- [Menu bar, microphone selection and readiness](https://voicepipes.app/docs/menu-bar)
 - [Install from a terminal](https://voicepipes.app/docs/install)
 - [The vp command](https://voicepipes.app/docs/cli)
 - [config.toml: tracks and settings](https://voicepipes.app/docs/config)

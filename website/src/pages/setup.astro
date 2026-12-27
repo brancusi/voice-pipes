@@ -92,7 +92,7 @@ const TS = {
           <p class="guide__source">From a terminal, <code>vp auth login openrouter</code> signs in through your browser and saves the key for you (<a href="/docs/cli#vp-auth">CLI reference</a>).</p>
         </div>
         <ol class="card guide__steps">
-          <li>Open the key settings: the <strong>Keys</strong> step of the first-run <strong>Welcome to Voice Pipes</strong> window, or, any time, the menu bar's <strong>Open Voice Pipes…</strong> → <strong>Setup</strong> → <strong>Connections</strong>.</li>
+          <li>Open the key settings: the <strong>Keys</strong> step of the first-run <strong>Welcome to Voice Pipes</strong> window, or, any time, the menu bar's <strong>Open main window</strong> → <strong>Setup</strong> → <strong>Connections</strong>.</li>
           <li>Click <strong>Sign in with OpenRouter…</strong>. Your browser opens on OpenRouter: sign in, or <a href={OR.signUp}>create an account</a> right there.</li>
           <li>Approve Voice Pipes. OpenRouter makes a key named "Voice Pipes" and hands it straight to the app, which saves it in your Mac's Keychain. Nothing to copy; the app shows <span class="c-green">✓ Saved</span>.</li>
           <li>Add credits on the <a href={OR.credits}>Credits page</a>: the cloud models are paid, and a few dollars lasts a long time for dictation.</li>
@@ -117,7 +117,7 @@ const TS = {
         <ol class="card guide__steps">
           <li>Sign in to the <a href={TS.console}>TypeSafe console</a>, or create an account there.</li>
           <li>Create a key on the console's <a href={TS.keys}>Keys page</a> and copy it.</li>
-          <li>In Voice Pipes, open <strong>Open Voice Pipes…</strong> → <strong>Setup</strong> (or use the first-run window's <strong>API keys (optional)</strong> step).</li>
+          <li>In the <a href="/docs/menu-bar">menu bar panel</a>, choose <strong>Open main window</strong> → <strong>Setup</strong> → <strong>Connections</strong> (or use the first-run window's <strong>API keys (optional)</strong> step).</li>
           <li>Under <strong>Connections → TypeSafe · Jev</strong>, click the field and paste. The status changes from <span class="c-muted">not set</span> to <span class="c-green">saved</span>.</li>
           <li>The app doesn't test this key when you save it. Run a track with a Route · Jev or Branch · Jev step: the line under the HUD shows Jev's pick, for example <code>quick → claude-haiku-4.5 · Jev 262 ms 100%</code>, and the run's log in History shows it too.</li>
         </ol>

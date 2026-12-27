@@ -1,5 +1,11 @@
 Voice Pipes (formerly Voice Tools): a menu bar app that runs tracks, hotkey-triggered pipelines for dictation and read-aloud.
 
+**1.24.0**
+- **Pick a mic without leaving the panel.** Click the mic beside **Tracks** to see the system input, connected devices and **Keep microphone ready** together in your theme. Use ↑ and ↓ to browse, Return to choose and Esc to close the list.
+- **Read shortcuts at a glance.** Larger, spaced symbols separate the modifiers from the key. An outlined square means the track’s shortcuts are off. Hover over a track to see every shortcut spelled out.
+- **Find the main window and diagnostics.** Choose **Open main window** for Tracks, History, Vocabulary and Setup. Click the version for About and release notes. **Copy diagnostic report** now lives in Setup, and the copy buttons in History confirm when the text is on the clipboard.
+- **Check your setup from the terminal.** `vp inputs` includes a disconnected default even if every track uses a different mic. The config schema now recognizes agent preferences and reading shortcuts.
+
 **1.23.0**
 - **Switch microphones from the menu bar.** Hover over the Voice Pipes icon to see your mic, or click the mic name beside **Tracks** to change it. Choose **System** to follow your Mac or select a mic just for Voice Pipes.
 - **See which mic is recording.** **REC** shows the actual input, including a track's own choice. If your preferred mic disconnects, Voice Pipes shows the fallback and switches back when it returns. You can change the default without interrupting a recording.
