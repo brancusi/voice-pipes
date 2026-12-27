@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Observation
 
 /// Clipboard access plus a tiny history so tracks can read the *previous* clipboard entry.
 @MainActor
@@ -12,6 +13,8 @@ final class Clipboard {
     private var timer: Timer?
     /// While we write to the pasteboard ourselves, don't record it as user history.
     private var suppressUntilChange: Int?
+    private typealias Snapshot = [[NSPasteboard.PasteboardType: Data]]
+    private var pendingRestore: (change: Int, items: Snapshot)?
 
     private init() {
         lastChangeCount = pasteboard.changeCount
@@ -34,56 +37,94 @@ final class Clipboard {
         if history.count > 10 { history.removeFirst() }
     }
 
-    func copy(_ text: String) {
+    @discardableResult
+    func copy(_ text: String) -> Bool {
         pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        return pasteboard.setString(text, forType: .string)
     }
 
-    /// Pastes into the focused app with ⌘V, optionally restoring what was on the clipboard.
-    /// Without Accessibility permission macOS drops the keystroke silently, so in that case the text is left on
-    /// the clipboard and this throws, rather than pretending it pasted.
-    func paste(_ text: String, restore: Bool) async throws {
+    /// Keep the text instead of sending a blind ⌘V if the destination changed while we were listening.
+    func paste(_ text: String, restore: Bool, target: PasteTarget?) async throws -> PasteReceipt {
+        func fallback(_ reason: String) throws -> PasteReceipt {
+            guard copy(text) else { throw PasteError.writeFailed }
+            return PasteReceipt(text, .copied(reason))
+        }
+        try Task.checkCancellation()
         guard AXIsProcessTrusted() else {
-            copy(text)
+            guard copy(text) else { throw PasteError.writeFailed }
             throw PasteError.notTrusted
         }
+        // A focus-stealing shortcut may still be held. No need to wait for it just to copy.
+        if let target, target.pid != PasteTarget.frontPID { return try fallback("Focus changed") }
+        let released = await Keystroke.waitForModifiersReleased()
+        try Task.checkCancellation()
+        guard released else { return try fallback("Shortcut still held") }
+        guard let pid = PasteTarget.frontPID, target == nil || target?.pid == pid else { return try fallback("Focus changed") }
+        let initial = await target?.initial.value
+        let focus = await PasteFocus.read(pid)
+        try Task.checkCancellation()
+        guard focus.canPaste(from: initial) else { return try fallback("Text field unavailable") }
+
+        // A second paste inside the restore window inherits the original clipboard, not the first transcript.
         let saved = restore ? snapshot() : nil
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-        suppressUntilChange = pasteboard.changeCount + (restore ? 1 : 0)
-        await Keystroke.waitForModifiersReleased()
-        Keystroke.send("v", flags: .maskCommand)
-        guard let saved else { return }
-        // Give the target app time to read the pasteboard, then restore in the background so the
-        // track finishes (and reports its time) without waiting for it.
-        Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            restoreSnapshot(saved)
+        guard PasteTarget.frontPID == pid else { return try fallback("Focus changed") }
+        guard copy(text) else { throw PasteError.writeFailed }
+        let change = pasteboard.changeCount
+        guard Keystroke.send("v", flags: .maskCommand, to: pid) else {
+            return PasteReceipt(text, .copied("Paste unavailable"))
         }
+        suppressUntilChange = change
+        if let saved {
+            pendingRestore = (change, saved)
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard pendingRestore?.change == change else { return }
+                pendingRestore = nil
+                // A newer copy, including a click on the HUD's Copy button, always wins.
+                guard pasteboard.changeCount == change else { return }
+                restoreSnapshot(saved)
+                suppressUntilChange = pasteboard.changeCount
+            }
+        }
+        let receipt = PasteReceipt(text, .sent)
+        // No delay on the dictation path. Unknown editors retain a one-click recovery on the HUD.
+        if case .field(_, .some) = focus {
+            receipt.state = .checking
+            Task {
+                try? await Task.sleep(for: .milliseconds(180))
+                let confirmed = await focus.confirms(text)
+                if receipt.state == .checking { receipt.state = confirmed ? .confirmed : .sent }
+            }
+        }
+        return receipt
     }
 
     /// Copies the current selection in the focused app via ⌘C, then restores the clipboard.
     func copySelection() async -> String? {
+        guard await Keystroke.waitForModifiersReleased(), !Task.isCancelled else { return nil }
         let saved = snapshot()
         let before = pasteboard.changeCount
-        suppressUntilChange = before + 2
-        await Keystroke.waitForModifiersReleased()
-        Keystroke.send("c", flags: .maskCommand)
-        for _ in 0..<20 where pasteboard.changeCount == before {
+        guard Keystroke.send("c", flags: .maskCommand) else { return nil }
+        for _ in 0..<20 where pasteboard.changeCount == before && !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(15))
         }
-        let text = pasteboard.changeCount != before ? pasteboard.string(forType: .string) : nil
+        // A previous paste can restore the clipboard while we wait for ⌘C. That's not a selection.
+        let change = pasteboard.changeCount
+        guard change != before, change != suppressUntilChange else { return nil }
+        let text = pasteboard.string(forType: .string)
         restoreSnapshot(saved)
+        suppressUntilChange = pasteboard.changeCount
         return text
     }
 
-    private func snapshot() -> [[NSPasteboard.PasteboardType: Data]] {
-        (pasteboard.pasteboardItems ?? []).map { item in
+    private func snapshot() -> Snapshot {
+        if let pendingRestore, pendingRestore.change == pasteboard.changeCount { return pendingRestore.items }
+        return (pasteboard.pasteboardItems ?? []).map { item in
             Dictionary(uniqueKeysWithValues: item.types.compactMap { type in item.data(forType: type).map { (type, $0) } })
         }
     }
 
-    private func restoreSnapshot(_ items: [[NSPasteboard.PasteboardType: Data]]) {
+    private func restoreSnapshot(_ items: Snapshot) {
         pasteboard.clearContents()
         let restored = items.map { entry -> NSPasteboardItem in
             let item = NSPasteboardItem()
@@ -94,11 +135,31 @@ final class Clipboard {
     }
 }
 
+/// Only this paste's HUD observes its result, even when the same track runs again before verification.
+@MainActor @Observable
+final class PasteReceipt {
+    enum State: Equatable { case checking, sent, confirmed, copied(String?) }
+    let text: String
+    var state: State
+
+    init(_ text: String, _ state: State) {
+        self.text = text
+        self.state = state
+    }
+
+    func copy() {
+        if Clipboard.shared.copy(text) { state = .copied(nil) }
+    }
+}
+
 enum PasteError: LocalizedError {
-    case notTrusted
+    case notTrusted, writeFailed
 
     var errorDescription: String? {
-        "Couldn't paste: Voice Pipes needs Accessibility permission (macOS may reset it after an update). The text is on the clipboard; press ⌘V."
+        switch self {
+        case .notTrusted: "Accessibility needed · Copied for ⌘V"
+        case .writeFailed: "Couldn’t copy to the clipboard. Copy the text from History."
+        }
     }
 }
 
@@ -107,25 +168,35 @@ enum Keystroke {
 
     /// Waits until the trigger's modifier keys are let go: held keys would otherwise merge into the
     /// synthetic shortcut (⌥ held from ⌥ Space turns ⌘V into ⌥⌘V, which most apps ignore).
-    static func waitForModifiersReleased(timeout: Duration = .milliseconds(1500)) async {
+    static func waitForModifiersReleased(timeout: Duration = .milliseconds(1500)) async -> Bool {
         let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline,
-              !CGEventSource.flagsState(.hidSystemState).intersection(modifierMask).isEmpty {
+        while !CGEventSource.flagsState(.hidSystemState).intersection(modifierMask).isEmpty {
+            guard !Task.isCancelled, ContinuousClock.now < deadline else { return false }
             try? await Task.sleep(for: .milliseconds(10))
         }
+        return true
     }
 
     /// Sends a shortcut by character, so it works on any keyboard layout (V isn't key code 9 on Dvorak).
-    static func send(_ character: Character, flags: CGEventFlags) {
+    @MainActor static func send(_ character: Character, flags: CGEventFlags, to pid: pid_t? = nil) -> Bool {
         let fallback: CGKeyCode = character == "c" ? 8 : 9
         let code = KeyCombo.keyCode(producing: character).map { CGKeyCode($0) } ?? fallback
         // A private event source carries only the flags set here, never the keys physically held.
-        let source = CGEventSource(stateID: .privateState)
-        let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)
-        let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
-        down?.flags = flags
-        up?.flags = flags
-        down?.post(tap: .cgSessionEventTap)
-        up?.post(tap: .cgSessionEventTap)
+        guard let source = CGEventSource(stateID: .privateState),
+              let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false) else { return false }
+        down.flags = flags
+        up.flags = flags
+        if let pid {
+            // Check after key-layout lookup, and route both halves to that app even on a last-instant switch.
+            guard PasteTarget.frontPID == pid,
+                  CGEventSource.flagsState(.hidSystemState).intersection(modifierMask).isEmpty else { return false }
+            down.postToPid(pid)
+            up.postToPid(pid)
+        } else {
+            down.post(tap: .cgSessionEventTap)
+            up.post(tap: .cgSessionEventTap)
+        }
+        return true
     }
 }

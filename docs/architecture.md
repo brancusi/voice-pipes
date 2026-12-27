@@ -14,7 +14,7 @@ Engine) and [Sparkle](https://sparkle-project.org) (self-updates).
 | | `Model/HistoryStore.swift` | `RunRecord`; `HistoryStore` keeps the newest 200 runs in memory and the count. |
 | | `Model/HistoryDatabase.swift` | `history.sqlite`: every run ever (the record as JSON + filter columns), FTS5 trigram search, `step_models` for measured speeds; WAL so `vp` reads while the app writes; imports `history.json` once. |
 | | `Model/DictationArchive.swift` | `[settings.archive]`: appends each run to `<folder>/YYYY-MM-DD.md`. Catches up from `history.sqlite` by `seq` (cursor in `UserDefaults`, `archive.throughSeq`), so a folder that can't be written loses nothing; writes after each run and retries every minute. Files go in `YYYY/MM/`; `rebuild` (`vp history archive`) rewrites each day whole from History. |
-| | `Model/Vocabulary.swift` | `VocabularyEntry`, `VocabularyStore` (`vocabulary.json`), `FixWords` (the replacement algorithm). |
+| | `Model/Vocabulary.swift` | `VocabularyEntry`, `VocabularyStore` (`vocabulary.toml`) and the compiled `FixWords` matcher. |
 | | `Model/KeyCombo.swift` | Hotkeys as Carbon key codes + modifiers; layout-aware key names; key code for a character. |
 | Engine | `Pipeline/AppState.swift` | The runtime: hotkey registration, trigger semantics, mic capture, step execution, checks. |
 | Hotkeys | `Hotkeys/HotkeyManager.swift` | Carbon `RegisterEventHotKey` (press *and* release events, no Accessibility needed). |
@@ -28,7 +28,7 @@ Engine) and [Sparkle](https://sparkle-project.org) (self-updates).
 | | `Services/JevClient.swift` | TypeSafe Jev: batched yes/no judgments and Route choices, with backoff. |
 | | `Services/HTTPStep.swift` | The HTTP block and `Template`. |
 | | `Services/Keychain.swift` | Generic-password items under `io.github.brancusi.voice-tools`. |
-| System I/O | `IO/Clipboard.swift` | Clipboard history, paste (⌘V) and selection copy (⌘C) via synthetic keystrokes. |
+| System I/O | `IO/Clipboard.swift`, `IO/PasteTarget.swift` | Clipboard history, selection copy (⌘C), destination checks, paste (⌘V) and recovery. |
 | | `IO/TextCapture.swift` | Selected text and page text via the Accessibility API. |
 | | `IO/Speaker.swift` | Read-aloud playback for all three engine families, with pause/resume/progress. |
 | UI | `UI/Theme.swift` | The design system in code: `Palette` (Sundown / Daylight, follows the system appearance; the HUD stays dark), `VPFont` (SF Mono scale), button styles, `Keycap`, `SectionLabel`, `vpCard()`, `vpWindow()`, pipeline category colours. Source of truth: the Voice Pipes design system artifact. |
@@ -60,7 +60,7 @@ hotkey press/release ──► AppState.handleTrigger
 AppState.start(track)
         │  first step Microphone? → beginCapture       otherwise → runSteps(from: 0, payload: .none)
         ▼
-beginCapture: AudioRecorder.start(); Esc registered as cancel; OpenRouter pre-warmed if any step uses it;
+beginCapture: remember the paste destination, start audio, register Esc, prepare OpenRouter and Fix words as needed
               if step 2 is Parakeet in chunk/stream mode, a LiveTranscriber is fed audio while you talk
         ▼  (release / second press)
 finishCapture: stop mic; ignore < 0.25 s; live transcriber → finish (falls back to whole-clip if it fails/empty)
@@ -103,7 +103,8 @@ Speed is applied at playback for every engine, because only some providers honou
 
 ## Vocabulary
 
-- `FixWords.apply` builds one case-insensitive regex alternation of every Heard-as phrase (and each spelling
+- `VocabularyStore` prepares a reusable `FixWords` matcher off the main thread during recording or on first use.
+  Edits and successful file reloads invalidate it. The case-insensitive regex includes every Heard-as phrase (and each spelling
   itself), longest first, with Unicode letter/number lookarounds for whole-word matching and `\s+` between words.
   Matches are mapped back to their entry and replaced with the spelling; an all-lowercase spelling is capitalised
   after a sentence end unless *always exact*.
@@ -137,11 +138,17 @@ One-time migrations run at load, each guarded by a `UserDefaults` flag:
 
 - The app is `LSUIElement` (no Dock icon). While the main window is open it switches to `.regular` so it's in the
   Dock and ⌘Tab, and back to `.accessory` when it closes; the window never hides on deactivate.
-- The HUD is a borderless, non-activating `NSPanel` at `.statusBar` level that ignores the mouse except while
-  its buttons show (reading aloud; × while processing); it fades out.
+- The HUD is a borderless, non-activating `NSPanel` at `.statusBar` level. It accepts clicks while its buttons show,
+  including **Copy to clipboard** for an unconfirmed paste.
 - Paste and selection capture post synthetic ⌘V/⌘C from a **private** event source after the trigger's modifiers
   are released, using the key code that types `v`/`c` in the current layout. They require Accessibility; without
   it, paste throws a visible error and leaves the text on the clipboard.
+- A dictation with a Paste block remembers the front app and asks for its focused field asynchronously.
+  Before posting to that app, check the destination again. When the app or known field has changed, keep the
+  result on the clipboard. An editor with no Accessibility information can still receive ⌘V. Each paste has its
+  own `PasteReceipt`. Confirm it in the background only if the caret moved as expected and the inserted range
+  matches. Otherwise offer Copy on the HUD. Clipboard restoration checks the pasteboard change count so a later
+  copy wins, and consecutive pastes share the original snapshot.
 - Global hotkeys use Carbon and need no permission. Esc is registered only while recording.
 
 See [Gotchas](gotchas.md) for why each of these is the way it is.

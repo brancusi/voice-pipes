@@ -151,9 +151,9 @@ struct OnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 620, alignment: .leading)
         case .permissions:
-            heading("Permissions", "Two switches in System Settings. Voice Pipes only listens while you hold or toggle a hotkey.")
+            heading("Permissions", "Allow microphone access for dictation and Accessibility for pasting.")
             Card {
-                permissionRow(name: "Microphone", detail: "To hear you while a track is recording.",
+                permissionRow(name: "Microphone", detail: "By default, non-Bluetooth mics stay open and keep half a second in memory to catch your first word. Change this in Setup.",
                               granted: mic == .authorized, next: mic != .authorized) {
                     if mic == .notDetermined {
                         Task {
@@ -443,6 +443,7 @@ struct OnboardingView: View {
         let was = (mic == .authorized, trusted)
         mic = AVCaptureDevice.authorizationStatus(for: .audio)
         trusted = AXIsProcessTrusted()
+        if mic == .authorized, !was.0 { app.prepareMicrophones() }
         // Just switched on (in System Settings, usually): back to this window, and on to the next step once both are.
         if (mic == .authorized && !was.0) || (trusted && !was.1) {
             OnboardingController.shared.bringForward()

@@ -24,7 +24,20 @@ final class VocabularyStore {
     static let shared = VocabularyStore()
 
     var entries: [VocabularyEntry] {
-        didSet { if !applyingFile { save() } }
+        didSet {
+            matcher = nil
+            if !applyingFile { save() }
+        }
+    }
+
+    /// Compile once per edit, off the main thread. A take can start this work while the user speaks.
+    @ObservationIgnored private var matcher: Task<FixWords, Never>?
+
+    func prepareMatcher() -> Task<FixWords, Never> {
+        if let matcher { return matcher }
+        let task = Task.detached(priority: .userInitiated) { [entries] in FixWords(entries: entries) }
+        matcher = task
+        return task
     }
 
     private(set) var issues: [ConfigIssue] = []
@@ -119,35 +132,46 @@ final class VocabularyStore {
 }
 
 /// Mechanical find-and-replace for the vocabulary. No model, no network: the same input always gives the same output.
-enum FixWords {
-    /// Replaces every listed mishearing (and any other casing of the spelling itself) with the spelling.
-    /// Whole words only, longest phrase first, punctuation around a match left as is.
-    static func apply(_ text: String, entries: [VocabularyEntry]) -> String {
+struct FixWords: Sendable {
+    private let byPhrase: [String: VocabularyEntry]
+    private let regex: NSRegularExpression?
+
+    init(entries: [VocabularyEntry]) {
         var byPhrase: [String: VocabularyEntry] = [:]
         for entry in entries where !entry.write.trimmingCharacters(in: .whitespaces).isEmpty {
             for phrase in entry.heardAs + [entry.write] {
-                let key = normalize(phrase)
+                let key = Self.normalize(phrase)
                 if !key.isEmpty, byPhrase[key] == nil { byPhrase[key] = entry }
             }
         }
-        guard !byPhrase.isEmpty else { return text }
+        self.byPhrase = byPhrase
+        guard !byPhrase.isEmpty else { regex = nil; return }
 
         // Longest first, so "cloud code review" wins over "cloud code" when both are listed.
         let alternatives = byPhrase.keys.sorted { $0.count > $1.count }.map { phrase in
             phrase.split(separator: " ").map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "\\s+")
         }
         let pattern = "(?<![\\p{L}\\p{N}])(?:\(alternatives.joined(separator: "|")))(?![\\p{L}\\p{N}])"
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return text }
+        regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+    }
 
+    static func apply(_ text: String, entries: [VocabularyEntry]) -> String {
+        FixWords(entries: entries).apply(text)
+    }
+
+    /// Replaces every listed mishearing (and any other casing of the spelling itself) with the spelling.
+    /// Whole words only, longest phrase first, punctuation around a match left as is.
+    func apply(_ text: String) -> String {
+        guard let regex else { return text }
         let ns = text as NSString
         var result = ""
         var cursor = 0
         for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             let matched = ns.substring(with: match.range)
-            guard let entry = byPhrase[normalize(matched)] else { continue }
+            guard let entry = byPhrase[Self.normalize(matched)] else { continue }
             result += ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
             let before = ns.substring(to: match.range.location)
-            result += spelling(entry, atSentenceStart: isSentenceStart(before))
+            result += Self.spelling(entry, atSentenceStart: Self.isSentenceStart(before))
             cursor = match.range.location + match.range.length
         }
         result += ns.substring(from: cursor)
@@ -162,9 +186,11 @@ enum FixWords {
         return first.uppercased() + word.dropFirst()
     }
 
+    private static let sentencePadding = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"“‘'(["))
+
     /// True at the start of the text, or after ".", "?" or "!" (skipping spaces and opening quotes or brackets).
     static func isSentenceStart(_ before: String) -> Bool {
-        let trimmed = before.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"“‘'([")))
+        let trimmed = before.trimmingCharacters(in: sentencePadding)
         guard let last = trimmed.last else { return true }
         return ".?!".contains(last)
     }

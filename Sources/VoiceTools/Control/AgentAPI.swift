@@ -286,8 +286,10 @@ extension AppState {
             begin()
             outcome = await runSteps(track, from: start, payload: .text(text))
         } else if case .microphone = track.steps[0].kind {
+            let target = track.allSteps.contains(where: \.kind.isPaste) ? PasteTarget.capture() : nil
             let (samples, original) = try await recordUntilSilence(label: track.name, track: track, args: args)
             begin()
+            run?.pasteTarget = target
             outcome = await runSteps(track, from: 1, payload: .audio(samples, original: original))
         } else {
             begin()

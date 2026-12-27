@@ -55,7 +55,7 @@ struct RunRecord: Codable, Identifiable, Hashable {
         var voice: String?
         /// The model as the pickers name it ("local:pocket", "local:parakeet", or an OpenRouter id), for measured speeds.
         var model: String?
-        /// Speak steps: how long until the first sound.
+        /// Microphone and Speak steps: how long until the first sound.
         var firstSoundMs: Int?
     }
 

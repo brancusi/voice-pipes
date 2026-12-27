@@ -1,5 +1,11 @@
 Voice Pipes (formerly Voice Tools): a menu bar app that runs tracks, hotkey-triggered pipelines for dictation and read-aloud.
 
+**1.22.0**
+- **Recover a dictation when focus moves.** If another app takes focus or Voice Pipes loses the original text field, it skips the paste and puts your words on the clipboard. When you see **COPIED**, click where you want the text and press ⌘V.
+- **Copy straight from the HUD.** Some editors can't confirm a paste. If you see **SENT** and the words are missing, click **Copy to clipboard** in the HUD. Restoring the previous clipboard also respects anything you've copied since.
+- **Get the first word after reconnecting a mic.** With **Keep the microphone ready** set to **Always**, Voice Pipes opens the mic when you grant permission, reconnect it or switch back from Bluetooth. History shows whether the mic was already live or how long it took to hear sound.
+- **Less waiting after you let go.** Fix words prepares your vocabulary while you speak and reuses it until you edit the list. This especially helps with large vocabularies. Preparing audio for cloud transcription is faster too.
+
 **1.21.3**
 - **Record with more than two inputs.** You can leave an interface like the MixPre-6 in eight-channel mode. Dictation, Save audio and voiceovers now open the interface and use the channel carrying sound.
 - **Clearer microphone errors.** The recording indicator shows what went wrong and puts the next step on a separate line. If the input format fails, you'll see the microphone name, channel count and sample rate.

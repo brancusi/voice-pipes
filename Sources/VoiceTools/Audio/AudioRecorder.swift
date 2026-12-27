@@ -158,8 +158,8 @@ final class AudioRecorder: @unchecked Sendable {
     var onSamples: (@Sendable ([Float]) -> Void)?
     /// Normalized input level (0...1) for the HUD meter.
     var onLevel: (@Sendable (Float) -> Void)?
-    /// Once per take, when the microphone is actually hearing: at once for a mic that's already open, or when a cold
-    /// one sends its first sound. A Bluetooth headset sends ~0.5 s of digital silence while it switches to call mode
+    /// If start() didn't report a live mic, called once when it first hears sound.
+    /// A Bluetooth headset sends ~0.5 s of digital silence while it switches to call mode
     /// (~0.8 s from the press for AirPods), and anything said before this is lost.
     var onLive: (@Sendable () -> Void)?
 
@@ -185,13 +185,16 @@ final class AudioRecorder: @unchecked Sendable {
         }
     }
 
-    /// `keepOriginal`: also keep the take at the microphone's own rate, for `takeOriginal()`.
-    func start(keepOriginal: Bool = false) throws {
+    /// Returns true if the mic was already hearing when pressed. `keepOriginal` also keeps the take
+    /// at the microphone's own rate for `takeOriginal()`.
+    @discardableResult
+    func start(keepOriginal: Bool = false) throws -> Bool {
         coolDown?.cancel()
         coolDown = nil
         // An open microphone that's gone quiet (its device changed without telling the engine) is reopened, so this
         // take records. A live one delivers a buffer every ~20 ms.
         if running, lock.withLock({ ProcessInfo.processInfo.systemUptime - lastBuffer }) > Self.silentLimit { stopEngine() }
+        let wasOpen = running
         if !running { try startEngine() }
         let live = lock.withLock {
             let keep = Int(Self.sampleRate * Self.prerollSeconds)
@@ -205,7 +208,9 @@ final class AudioRecorder: @unchecked Sendable {
             liveSent = ProcessInfo.processInfo.systemUptime - lastSound < 0.25
             return liveSent
         }
-        if live { onLive?() }
+        // A cold mic can deliver its first buffer during startEngine(), before capturing was set.
+        if live && !wasOpen { onLive?() }
+        return live && wasOpen
     }
 
     /// Returns what's been recorded since the last cut and keeps recording (for back-to-back takes).
@@ -243,6 +248,12 @@ final class AudioRecorder: @unchecked Sendable {
 
     // MARK: Engine
 
+    /// Permission or a usable device can arrive after the initial attempt to keep this mic open.
+    func prepareIfNeeded() {
+        guard !running, readiness == .always else { return }
+        restart()
+    }
+
     /// Opens or closes the microphone to match `readiness` (between takes; a take in progress is left alone).
     private func settle() {
         guard !lock.withLock({ capturing }) else { return }
@@ -250,7 +261,7 @@ final class AudioRecorder: @unchecked Sendable {
         coolDown = nil
         switch keepOpen {
         case .always:
-            if !running { try? startEngine() }
+            prepareIfNeeded()
         case .afterUse:
             guard running else { return }
             let work = DispatchWorkItem { [weak self] in
@@ -269,20 +280,22 @@ final class AudioRecorder: @unchecked Sendable {
     /// call mode, which makes everything it plays sound like a phone call. And nothing opens without permission.
     private var keepOpen: MicReadiness {
         guard readiness != .off, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
-              AudioInputs.resolve(input)?.bluetooth != true else { return .off }
+              let device = mic?.device ?? AudioInputs.resolve(input), !device.bluetooth else { return .off }
         return readiness
     }
 
     private func startEngine() throws {
         let target = targetFormat
         var converter: AVAudioConverter?
+        var converted: AVAudioPCMBuffer?
         // Opening blocks while the device starts (~430 ms for the Studio Display mic).
         mic = try HALInput(input: input) { [weak self] buffer in
             // Audio thread. The converter follows the device's format (its own rate: a named mic needn't match the
             // system input's, e.g. AirPods in call mode at 24 kHz).
+            if buffer.format == target { self?.process(buffer, converted: buffer); return }
             if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: target) }
             guard let converter else { return }
-            self?.process(buffer, converter)
+            self?.convert(buffer, with: converter, output: &converted)
         }
         lock.withLock { lastBuffer = ProcessInfo.processInfo.systemUptime }
         running = true
@@ -303,6 +316,7 @@ final class AudioRecorder: @unchecked Sendable {
         lock.withLock {
             preroll.removeAll()
             originalPreroll.removeAll()
+            lastSound = 0
         }
     }
 
@@ -328,7 +342,10 @@ final class AudioRecorder: @unchecked Sendable {
     /// different device (a named mic came back, or went and the system's input stands in), reopen on it.
     private func observeDevices() {
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            guard let self, self.running, AudioInputs.resolve(self.input)?.id != self.openDevice else { return }
+            guard let self else { return }
+            // Switching away from Bluetooth or reconnecting a mic can leave an Always recorder closed.
+            guard self.running else { self.prepareIfNeeded(); return }
+            guard AudioInputs.resolve(self.input)?.id != self.openDevice else { return }
             self.reopen("microphone changed")
         }
         deviceListener = listener
@@ -362,10 +379,15 @@ final class AudioRecorder: @unchecked Sendable {
         }
     }
 
-    private func process(_ buffer: AVAudioPCMBuffer, _ converter: AVAudioConverter) {
+    /// HAL serializes callbacks. Reuse the output until a larger block arrives.
+    private func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter, output: inout AVAudioPCMBuffer?) {
         let ratio = targetFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32
-        guard let out = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else { return }
+        if (output?.frameCapacity ?? 0) < capacity {
+            output = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity)
+        }
+        guard let out = output else { return }
+        out.frameLength = 0
 
         var consumed = false
         var error: NSError?
@@ -378,11 +400,16 @@ final class AudioRecorder: @unchecked Sendable {
             status.pointee = .haveData
             return buffer
         }
-        guard error == nil, let channel = out.floatChannelData?[0], out.frameLength > 0 else { return }
-        let block = Array(UnsafeBufferPointer(start: channel, count: Int(out.frameLength)))
+        if error == nil { process(buffer, converted: out) }
+    }
 
+    private func process(_ buffer: AVAudioPCMBuffer, converted: AVAudioPCMBuffer) {
+        guard let channel = converted.floatChannelData?[0], converted.frameLength > 0,
+              let rawChannel = buffer.floatChannelData?[0] else { return }
+        let block = UnsafeBufferPointer(start: channel, count: Int(converted.frameLength))
         let sound = block.contains { abs($0) > 1e-6 }
-        let raw = buffer.floatChannelData.map { Array(UnsafeBufferPointer(start: $0[0], count: Int(buffer.frameLength))) } ?? []
+        // The HAL buffer is valid until this callback returns. Copy it only for preroll or Save audio.
+        let raw = UnsafeBufferPointer(start: rawChannel, count: Int(buffer.frameLength))
         let rate = buffer.format.sampleRate
         var nowLive = false
         let inTake = lock.withLock {
@@ -406,7 +433,7 @@ final class AudioRecorder: @unchecked Sendable {
             }
             samples.append(contentsOf: block)
             if keepingOriginal { original?.append(contentsOf: raw) }
-            onSamples?(block)
+            onSamples?(Array(block))  // Only live transcription needs the block beyond this callback.
             if sound, !liveSent { liveSent = true; nowLive = true }
             return true
         }
@@ -436,7 +463,15 @@ enum WAV {
         data.append(contentsOf: Array("fmt ".utf8)); append(UInt32(16)); append(UInt16(1)); append(UInt16(1))
         append(UInt32(sampleRate)); append(UInt32(sampleRate * 2)); append(UInt16(2)); append(UInt16(16))
         data.append(contentsOf: Array("data".utf8)); append(byteCount)
-        for s in samples { append(Int16(max(-1, min(1, s)) * Float(Int16.max))) }
+        // Write the PCM payload in one allocation. Appending two bytes at a time dominated long uploads.
+        let offset = data.count
+        data.count += Int(byteCount)
+        data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+            for (i, sample) in samples.enumerated() {
+                let pcm = Int16(max(-1, min(1, sample)) * Float(Int16.max))
+                bytes.storeBytes(of: pcm.littleEndian, toByteOffset: offset + i * 2, as: Int16.self)
+            }
+        }
         return data
     }
 }

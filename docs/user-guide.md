@@ -93,7 +93,7 @@ filter (names and descriptions), ↑↓ and Return to add, Esc to close. Drag a 
 | **Branch · Jev** | text → what the branches give | Jev answers your **question** about the text (about 0.3 s) and picks one **branch** by its **Use when…** description; that branch's own steps run (any blocks, even another branch), then the track carries on. A branch with no steps passes the text through. If branches end differently (one speaks, another gives text), the Branch must be the last block. Without a Jev key, the first branch runs. History lists the pick and each step the branch ran. |
 | **HTTP request** | text → text | GET/POST/PUT/PATCH anywhere. `{{input}}` (URL-encoded in the URL) or `{{input_json}}` (a JSON string) in the URL or body; optional dotted path into a JSON response, e.g. `data.text`. |
 | **Text template** | text → text | `{{input}}` / `{{input_json}}` substitution (buttons under the field insert either at the cursor). |
-| **Paste at cursor** | text → text | Pastes into the focused app with ⌘V, then restores your clipboard (optional). Waits for you to let go of the trigger's modifier keys first. |
+| **Paste at cursor** | text → text | Waits for you to release the shortcut, sends ⌘V and optionally restores your clipboard. If dictation loses its destination, the text goes to the clipboard and the HUD says **COPIED**. |
 | **Copy to clipboard** | text → text | Leaves the text on the clipboard. |
 | **Speak** | text → — | One block, one model list: **Pocket TTS** or **Supertonic-3** on this Mac, **macOS voices**, or any OpenRouter speech model; then a voice (each with ▶ preview) and a speed. Long text is read in passages. |
 | **Show in HUD** | text → text | Shows the text for a few seconds. |
@@ -197,18 +197,26 @@ triangle means Setup needs attention.
 
 ## The HUD
 
-A slim tag at the bottom of the screen. It never takes focus from the app you're in, and ignores clicks except for
-its read-aloud buttons.
+A slim tag at the bottom of the screen. It lets clicks through when it has no buttons.
 
 | Tag | Meaning |
 |---|---|
+| `MIC waking up` | Wait for **REC** before speaking. The mic has yet to deliver sound. |
 | `■ REC 00:04` + level bars | Recording |
 | `■ REC 00:11 …your words▌` | Recording with a streaming or chunked Parakeet mode: the words so far, with a cursor |
 | `PROC 312ms` **×** | Processing since you let go; **×** stops the run |
 | `OK 186ms` | Done — total processing time; fades in under a second |
+| `COPIED` | The text is on your clipboard. Click the field you wanted and press **⌘V**. |
+| `SENT` **Copy to clipboard** | Voice Pipes sent ⌘V but couldn't verify the result. If the words are missing, click **Copy to clipboard** within a few seconds, then paste where you want them. |
 | `READ 42%` / `PAUSED 42%` / `VOICE ···` | Reading aloud / paused / preparing the voice, with **⏸/▶** and **⏹** buttons (pressing the track's hotkey again also pauses and resumes) |
 | `ERR …` **details ›** | What went wrong, first line (stays 8 seconds); **details ›** opens the run in History with the whole error |
 | `OK … · <model> failed, passed through` **details ›** | The run finished, but an LLM step failed and handed its input on unchanged |
+
+**When focus moves.** Start dictation in the field you want to use. If another app takes focus, the original
+field changes or disappears, or the shortcut stays held, Voice Pipes skips the keystroke and copies the text
+automatically. This replaces your previous clipboard, even with **Restore previous clipboard after pasting** on.
+After sending ⌘V, Voice Pipes checks the inserted text when the editor allows it. Some editors hide that information
+or change the formatting. Check the field before pasting again. A newer copy always takes priority over restoration.
 
 **Follow along.** While anything is read aloud, the tag's third button (☰) opens a card above it with the whole
 text, a sentence per line: the one being read is lit with a lavender bar, finished ones dim, and the card scrolls
@@ -248,6 +256,9 @@ Every run is kept, for good (in a small database; the window loads older runs as
 shows the full text), Jev's pick for a Branch or Route with the ones not taken, and what each step used: tokens
 and exact cost for LLMs, seconds and cost for cloud transcription, characters and an estimate (≈) for cloud speech,
 "on this Mac" for everything local. A step that failed shows what went wrong and what the next step got instead.
+For hotkey dictation, the Microphone row shows whether the mic was already live or how long it took to hear
+sound. Processing time starts when you finish recording. For live transcription the transcription row shows
+how long you waited for the last words after release.
 **Copy log** copies it all as text. The strip at the top totals today and the last 7 days. `vp history show <n>`
 prints a run's log; `vp history usage` the totals for today, 7 and 30 days. Runs from before 1.7.2 have no log.
 ## About

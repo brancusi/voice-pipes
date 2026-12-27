@@ -68,7 +68,10 @@ enum RunLogFormat {
             return decision.confidence.map { "Jev → \(decision.chosen) \(Int($0 * 100))%" } ?? "Jev unavailable → \(decision.chosen)"
         }
         // The recording: its length is already in the time column.
-        if entry.category == "Input", let out = entry.output, out.hasPrefix("audio") { return "" }
+        if entry.category == "Input", let out = entry.output, out.hasPrefix("audio") {
+            return entry.firstSoundMs.map { $0 == 0 ? "mic already live" : "mic live after \(ms($0))" } ?? ""
+        }
+        if entry.title == StepKind.paste(restoreClipboard: true).title, let message = entry.message { return message }
         let firstSound = entry.firstSoundMs.map { "1st sound \(ms($0))" }
         guard let usage = entry.usage else { return [entry.voice, firstSound].compactMap { $0 }.joined(separator: " · ") }
         if usage.local == true { return [entry.voice, firstSound, "on this Mac"].compactMap { $0 }.joined(separator: " · ") }

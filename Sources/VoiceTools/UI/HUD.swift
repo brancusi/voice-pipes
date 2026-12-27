@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 
 /// A small, translucent status tag at the bottom of the screen, with the answering model on a line under it. It
-/// ignores the mouse except while reading aloud (for its pause and stop buttons), never takes focus from the app
-/// you're in, and fades out as soon as a run is done.
+/// ignores the mouse unless it has controls, never activates the app, and fades out after a run.
 @MainActor
 final class HUDController {
     private var panel: HUDPanel?
@@ -22,10 +21,10 @@ final class HUDController {
 
     private func observe() {
         guard let app else { return }
-        let (visible, speaking, processing, expanded, voiceover) = withObservationTracking {
-            // "Processing" here means any time the tag has a button: × while processing, × and "details" on an error.
+        let (visible, speaking, interactive, expanded, voiceover) = withObservationTracking {
             (app.run != nil, app.run?.phase == .speaking,
-             app.run?.phase == .processing || HUDView.showsProblem(app.run) || app.voiceover != nil, HUDView.expanded(app),
+             app.run?.phase == .processing || HUDView.showsProblem(app.run) || HUDView.showsCopy(app.run) || app.voiceover != nil,
+             HUDView.expanded(app),
              app.voiceover != nil)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
@@ -33,7 +32,7 @@ final class HUDController {
         self.expanded = expanded
         visible ? show() : hide()
         // Clickable only while its buttons are showing; otherwise clicks go straight through.
-        panel?.ignoresMouseEvents = !(speaking || processing)
+        panel?.ignoresMouseEvents = !(speaking || interactive)
         // The keyboard while reading: taken at once in "always" mode; given back when the reading ends.
         // A voiceover's keys (Return, Esc, R, Space) work only while its panel has the keyboard, which it takes at once,
         // so typing in another app never stops or retakes a take.
@@ -131,7 +130,7 @@ final class HUDController {
     private func show() {
         guard let app else { return }
         let panel = self.panel ?? makePanel(app)
-        let appearing = !(panel.isVisible && panel.alphaValue > 0)
+        let appearing = !panel.isVisible || panel.alphaValue < 1
         self.panel = panel
         // Pick the screen when the HUD appears; opening the card later grows it upwards on the same screen.
         if appearing || screen == nil {
@@ -140,12 +139,15 @@ final class HUDController {
         if let frame = screen?.visibleFrame {
             let size = app.voiceover != nil ? Self.voiceoverSize
                 : NSSize(width: Self.size.width, height: expanded ? Self.expandedHeight : Self.size.height)
-            panel.setFrame(NSRect(x: frame.midX - size.width / 2, y: frame.minY + 14, width: size.width, height: size.height),
-                           display: true)
+            // Meter updates arrive at audio-buffer frequency. Don't redraw or reorder the window on every one.
+            let rect = NSRect(x: frame.midX - size.width / 2, y: frame.minY + 14, width: size.width, height: size.height)
+            if panel.frame != rect { panel.setFrame(rect, display: true) }
         }
-        if appearing { pointerAtShow = NSEvent.mouseLocation }
-        panel.alphaValue = 1
-        panel.orderFrontRegardless()
+        if appearing {
+            pointerAtShow = NSEvent.mouseLocation
+            panel.alphaValue = 1
+            panel.orderFrontRegardless()
+        }
     }
 
     private func hide() {
@@ -156,7 +158,7 @@ final class HUDController {
         } completionHandler: {
             Task { @MainActor in
                 // A new run may have started during the fade.
-                if self.app?.run == nil { panel.orderOut(nil) }
+                if self.app?.run == nil { panel.orderOut(nil) } else { panel.alphaValue = 1 }
             }
         }
     }
@@ -230,10 +232,23 @@ private final class FirstClickHostingView<Content: View>: NSHostingView<Content>
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+private extension PasteReceipt {
+    var label: String {
+        switch state {
+        case .checking, .sent: "SENT"
+        case .copied: "COPIED"
+        case .confirmed: "OK"
+        }
+    }
+}
+
 struct HUDView: View {
     let app: AppState
 
-    /// The saved run behind an error or a passed-through failure, for the tag's "details" link.
+    static func showsCopy(_ run: ActiveRun?) -> Bool {
+        run?.phase == .done && run?.pasteReceipt?.state == .sent
+    }
+
     /// An error, or a finished run whose step failed and passed through: the tag stays up a while, with a × to close it.
     static func showsProblem(_ run: ActiveRun?) -> Bool {
         switch run?.phase {
@@ -347,11 +362,16 @@ struct HUDView: View {
             }
         case .done:
             let time = run.totalMs.map { HUDTag.ms(Double($0) / 1000) }
+            let receipt = run.pasteReceipt
+            let copy = Self.showsCopy(run) ? receipt?.copy : nil
             if let problem = run.problem {
-                HUDTag(state: .failed, label: "OK", detail: [time, problem].compactMap { $0 }.joined(separator: " · "),
+                HUDTag(state: .failed, label: receipt?.label ?? "OK",
+                       detail: [time, problem].compactMap { $0 }.joined(separator: " · "), onCopy: copy,
                        onDetails: Self.detailsID(run).map { id in { app.showRunDetails(id) } }, onClose: app.dismissProblem)
+            } else if case .copied(let reason) = receipt?.state {
+                HUDTag(state: .done, label: "COPIED", detail: reason.map { "\($0) · ⌘V to paste" } ?? "Press ⌘V to paste")
             } else {
-                HUDTag(state: .done, label: "OK", detail: time)
+                HUDTag(state: copy == nil ? .done : .waiting, label: receipt?.label ?? "OK", detail: time, onCopy: copy)
             }
         case .failed(let message):
             HUDTag(state: .failed, label: "ERR", detail: Self.firstLine(message),
@@ -377,6 +397,8 @@ struct HUDTag: View {
     var controls: PlaybackControls?
     /// A × that stops the run (while processing).
     var onStop: (() -> Void)?
+    /// When the destination cannot confirm a paste, copy the exact text that block received.
+    var onCopy: (() -> Void)?
     /// "details ›": the run in History, with its full error.
     var onDetails: (() -> Void)?
     /// A × that closes an error before it fades by itself.
@@ -395,6 +417,14 @@ struct HUDTag: View {
             }
             if let controls { controls.padding(.leading, 2) }
             if let onStop { PlaybackControls.button("xmark", help: "Stop this run", action: onStop).padding(.leading, 2) }
+            if let onCopy {
+                Button(action: onCopy) {
+                    Text("Copy to clipboard").foregroundStyle(Color(hex: 0xC3A3D4)).fixedSize()
+                }
+                .buttonStyle(.plain)
+                .help("Paste couldn’t be confirmed. Copy the text so you can paste it yourself.")
+                .padding(.leading, 2)
+            }
             if let onDetails {
                 Button(action: onDetails) {
                     Text("details ›").foregroundStyle(Color(hex: 0xC3A3D4)).fixedSize()

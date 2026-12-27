@@ -154,6 +154,7 @@ enum StepKind: Codable, Hashable {
     case saveAudio(folder: String, format: AudioFileFormat, output: SaveAudioOutput)
 
     var isMicrophone: Bool { if case .microphone = self { true } else { false } }
+    var isPaste: Bool { if case .paste = self { true } else { false } }
 
     var input: DataKind {
         switch self {

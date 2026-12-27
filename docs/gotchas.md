@@ -44,6 +44,13 @@ error; (2) events from a `combinedSessionState` source pick up physically held k
 released; post from a `.privateState` source; find the key code for `v`/`c` in the current layout (not 9/8,
 which are QWERTY positions).
 
+**Focus moved during dictation.** Posting a keyboard event gives no receipt. A clipboard change only tells us
+who wrote to the pasteboard. Compare the app and known focused field before dispatch, and copy automatically
+when the destination is gone. After dispatch, check only the expected inserted range (up to 4,096 UTF-16 units)
+and caret. A timeout, unsupported attribute or text transformation leaves the result uncertain. Offer **Copy to
+clipboard** and avoid a second ⌘V, which could duplicate the text. Keep the Accessibility calls off the main
+thread and set timeouts on individual elements.
+
 **The window "closed" when clicking away.** A menu-bar-only (`LSUIElement`) app has no Dock icon and isn't in
 ⌘Tab, so its window becomes unreachable behind other apps. → Switch activation policy to `.regular` while the main
 window is open, back to `.accessory` on close; set `hidesOnDeactivate = false`.
@@ -64,9 +71,11 @@ open between takes (`[settings] microphone`, default `always`) and adds the last
 which gives a 0 ms start. `pause()` doesn't help (still ~550 ms). Bluetooth inputs are never kept open, because an
 open Bluetooth mic holds the headset in call mode, so a Bluetooth take starts cold: AirPods measured 30–50 ms to open,
 ~290 ms to the first buffer, then ~0.5 s of exact zeros while they switch to call mode, so ~800 ms to the first sound
-(~65 ms if they're still in call mode, which lasts a few seconds after a take). → `AudioRecorder.onLive` fires on a
-take's first non-silent block (at once when the open mic was already hearing), and the HUD shows "MIC waking up"
-until then; REC and its clock start there. Bridging the gap with another mic was considered and left out: two devices
+(~65 ms if they're still in call mode, which lasts a few seconds after a take). `AudioRecorder.start()` reports a
+mic that was already hearing. Otherwise the HUD shows "MIC waking up" until `onLive` receives a non-silent block.
+REC and its clock start there. With *Always*, retry preparation when permission arrives, an input reconnects or
+the system switches away from Bluetooth, even when the recorder is closed.
+Bridging the gap with another mic was considered and left out: two devices
 to splice, and some Macs have no second mic. A default-device change reopens on the new device. Bench with a scratch binary
 that times `start()` → first tap buffer.
 

@@ -40,6 +40,8 @@ struct ActiveRun {
     /// While false the microphone is still waking (a Bluetooth headset switching to call mode): the HUD says so, and
     /// REC's clock starts when it turns true.
     var micLive = true
+    /// From starting the track to the first sound. A mic already hearing at the press has no wake delay.
+    var micWakeMs: Int?
     var recordingStarted = Date()
     /// When processing began (on release, or at once for tracks without a microphone).
     var processingStarted = Date()
@@ -53,6 +55,9 @@ struct ActiveRun {
     /// The mic a take recorded from, and the app in front when the run started (for History and the archive).
     var microphone: String?
     var app = NSWorkspace.shared.frontmostApplication?.localizedName
+    /// A dictation's original destination and the most recent Paste block's recovery action.
+    var pasteTarget: PasteTarget?
+    var pasteReceipt: PasteReceipt?
     /// What transcription heard and when processing began, so a run stopped mid-step can still go into History.
     var heard: String?
     var stepsStarted: Date?
@@ -248,6 +253,7 @@ final class AppState {
 
     func emit(_ event: [String: Any]) {
         watchers.removeAll { !$0.isOpen }
+        guard !watchers.isEmpty else { return }
         var event = event
         event["at"] = ISO8601DateFormatter().string(from: Date())
         for watcher in watchers { watcher.event(event) }
@@ -311,8 +317,7 @@ final class AppState {
             _ = await AVCaptureDevice.requestAccess(for: .audio)
             if !TextCapture.isTrusted { TextCapture.promptForAccessibility() }
         }
-        // After the permission prompt, so an open microphone can't ask for it first. (Without permission it stays
-        // closed; the first take after the setup window grants it opens it.)
+        // The setup window may still be waiting for permission. It prepares the mics when access arrives.
         observeMicrophone()
         if store.tracks.contains(where: { $0.allSteps.contains { if case .parakeet = $0.kind { true } else { false } } }) {
             parakeetState = .loading
@@ -413,7 +418,10 @@ final class AppState {
                 case .microphoneSettings: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
                 case .editTracks, .openConfig, .relinkCLI: true
                 }
-                if granted { break }
+                if granted {
+                    if case .microphoneSettings = fix { prepareMicrophones() }
+                    break
+                }
             }
             refreshChecks()
         }
@@ -445,6 +453,10 @@ final class AppState {
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeMicrophone() }
         }
+    }
+
+    func prepareMicrophones() {
+        for recorder in recorders.values { recorder.prepareIfNeeded() }
     }
 
     private func registerHotkeys(for tracks: [Track]) {
@@ -521,6 +533,7 @@ final class AppState {
     // MARK: - Running tracks
 
     func start(_ track: Track, mode: Trigger.Mode = .toggle, label: String? = nil) {
+        let pressed = Date()
         if let error = track.validationError {
             show(failure: error, for: track)
             return
@@ -533,12 +546,16 @@ final class AppState {
             Task { await runSteps(track, from: 0, payload: .none) }
             return
         }
-        beginCapture(track, mode: mode)
+        beginCapture(track, mode: mode, pressed: pressed)
     }
 
-    private func beginCapture(_ track: Track, mode: Trigger.Mode) {
+    private func beginCapture(_ track: Track, mode: Trigger.Mode, pressed: Date) {
+        guard let id = run?.id else { return }
         let showPartial: @Sendable (String) -> Void = { [weak self] text in
-            Task { @MainActor in self?.run?.liveText = text }
+            Task { @MainActor in
+                guard self?.run?.id == id, self?.run?.phase == .recording else { return }
+                self?.run?.liveText = text
+            }
         }
         var live: LiveTranscriber?
         if track.steps.count > 1, case .parakeet(let pauseMs, let parakeetMode) = track.steps[1].kind {
@@ -553,28 +570,45 @@ final class AppState {
                 live = StreamingTranscriber(parakeet: parakeet, onPartial: showPartial)
             }
         }
-        if track.allSteps.contains(where: \.kind.usesOpenRouter) { OpenRouterClient.shared.prewarm() }
-
+        let steps = track.allSteps
+        if steps.contains(where: \.kind.isPaste) { run?.pasteTarget = PasteTarget.capture() }
         let recorder = recorder(for: input(for: track))
         recorder.onSamples = live.map { transcriber in { @Sendable samples in transcriber.feed(samples) } }
         // Once: the take ends at a pause (or a second press).
         let pause = mode == .once ? LevelGate(silence: Self.oncePause) : nil
         recorder.onLevel = { [weak self] level in
             pause?.add(level)
-            Task { @MainActor in self?.run?.level = level }
+            Task { @MainActor in
+                guard self?.run?.id == id, self?.run?.phase == .recording, self?.run?.liveText.isEmpty == true else { return }
+                self?.run?.level = level
+            }
         }
         run?.micLive = false
         recorder.onLive = { [weak self] in
+            let heard = Date()
             Task { @MainActor in
+                guard self?.run?.id == id, self?.run?.phase == .recording, self?.run?.micLive == false else { return }
                 self?.run?.micLive = true
-                self?.run?.recordingStarted = Date()
+                self?.run?.micWakeMs = max(0, Int(heard.timeIntervalSince(pressed) * 1000))
+                self?.run?.recordingStarted = heard
             }
         }
         do {
-            try recorder.start(keepOriginal: track.allSteps.contains { if case .saveAudio = $0.kind { true } else { false } })
+            if try recorder.start(keepOriginal: steps.contains { if case .saveAudio = $0.kind { true } else { false } }) {
+                run?.micLive = true
+                run?.micWakeMs = 0
+            }
         } catch {
+            live?.cancel()
             show(error: error, for: track)
             return
+        }
+        // Prewarming reads the Keychain. Never put it between the hotkey and the first audio buffer.
+        if steps.contains(where: \.kind.usesOpenRouter) {
+            Task.detached(priority: .userInitiated) { OpenRouterClient.shared.prewarm() }
+        }
+        if steps.contains(where: { if case .fixWords = $0.kind { true } else { false } }) {
+            _ = VocabularyStore.shared.prepareMatcher()
         }
         run?.microphone = recorder.deviceName
         holdMusic(&captureHoldsMusic, true)
@@ -665,24 +699,25 @@ final class AppState {
 
     private func finishCaptureSteps() async {
         guard let capture else { return }
+        let released = Date()
         self.capture = nil
         endCaptureHotkeys()
         let samples = capture.recorder.stop()
         let original = capture.recorder.takeOriginal()
         holdMusic(&captureHoldsMusic, false)
         run?.phase = .processing
-        run?.processingStarted = Date()
-        setStepMs(0, Int(Date().timeIntervalSince(capture.started) * 1000), for: capture.track)
+        run?.processingStarted = released
+        setStepMs(0, Int(released.timeIntervalSince(capture.started) * 1000), for: capture.track)
 
         // Ignore accidental taps. (By how long the key was held: an open microphone adds the half second before it.)
-        guard Date().timeIntervalSince(capture.started) > 0.25, samples.count > Int(AudioRecorder.sampleRate * 0.1) else {
+        guard released.timeIntervalSince(capture.started) > 0.25, samples.count > Int(AudioRecorder.sampleRate * 0.1) else {
+            capture.live?.cancel()
             run = nil
             return
         }
 
         if let live = capture.live {
             if run?.trackID == capture.track.id { run?.currentStep = 1 }
-            let released = Date()
             var text = (try? await live.finish()) ?? ""
             if text.isEmpty {
                 // Live transcription failed or found nothing: fall back to the whole recording.
@@ -692,7 +727,7 @@ final class AppState {
             setStepMs(1, Int(Date().timeIntervalSince(released) * 1000), for: capture.track)
             await runSteps(capture.track, from: 2, payload: .text(text), startedAt: released)
         } else {
-            await runSteps(capture.track, from: 1, payload: .audio(samples, original: original))
+            await runSteps(capture.track, from: 1, payload: .audio(samples, original: original), startedAt: released)
         }
     }
 
@@ -726,6 +761,7 @@ final class AppState {
         if owns(track) {
             run?.log = prelude(track, from: start, payload: initial)
             run?.stepsStarted = startedAt
+            if let text = initial.text { run?.liveText = text }
         }
         while index < track.steps.count {
             if let outcome = stopped() { return outcome }
@@ -733,7 +769,7 @@ final class AppState {
             if owns(track) { run?.currentStep = index }
             let t0 = Date()
             do {
-                let work = Task { try await runLogged(step, payload: payload, track: track, depth: 0, index: index) }
+                let work = Task { [payload, index] in try await runLogged(step, payload: payload, track: track, depth: 0, index: index) }
                 if owns(track) { stepWork = work }
                 payload = try await work.value
             } catch {
@@ -772,6 +808,10 @@ final class AppState {
         emit(["event": "run.done", "track": track.slug ?? track.name, "ms": total, "text": finalText ?? ""])
         Task {
             try? await Task.sleep(for: passed.isEmpty ? .milliseconds(650) : .seconds(Self.problemSeconds))
+            // A verified paste fades at the usual time. Leave a moment to click Copy on an unverified one.
+            if passed.isEmpty, owns(track), let receipt = run?.pasteReceipt, receipt.state != .confirmed {
+                try? await Task.sleep(for: .seconds(3))
+            }
             if run?.phase == .done, owns(track) { run = nil }
         }
         return RunOutcome(text: finalText, totalMs: total, failure: nil)
@@ -903,9 +943,11 @@ final class AppState {
         if track.steps.first?.kind.isMicrophone == true {
             entries.append(RunRecord.LogEntry(title: "Microphone", category: "Input", depth: 0, ms: Int(max(0, recorded) * 1000),
                                               output: String(format: "audio · %.1f s", max(0, recorded)), usage: RunRecord.Usage(local: true),
-                                              status: .ok, message: "recorded while the hotkey was held or toggled"))
+                                              status: .ok, message: "recorded while the hotkey was held or toggled",
+                                              firstSoundMs: run?.micWakeMs))
             if start >= 2, let transcribe = track.steps[safe: 1] {
-                entries.append(RunRecord.LogEntry(title: transcribe.kind.title, category: transcribe.kind.category, depth: 0, ms: 0,
+                entries.append(RunRecord.LogEntry(title: transcribe.kind.title, category: transcribe.kind.category, depth: 0,
+                                                  ms: run?.stepMs[1] ?? 0,
                                                   input: String(format: "audio · %.1f s", max(0, recorded)), output: Self.describe(payload),
                                                   usage: RunRecord.Usage(local: true), status: .ok, message: "transcribed while you spoke"))
             }
@@ -1085,14 +1127,20 @@ final class AppState {
             return .text(Template.render(template, input: try text(of: payload)))
 
         case .fixWords:
-            return .text(FixWords.apply(try text(of: payload), entries: VocabularyStore.shared.entries))
+            let matcher = await VocabularyStore.shared.prepareMatcher().value
+            return .text(matcher.apply(try text(of: payload)))
 
         case .paste(let restore):
             let input = try text(of: payload)
+            guard !input.isEmpty else { return payload }
             do {
-                try await Clipboard.shared.paste(input, restore: restore)
+                let receipt = try await Clipboard.shared.paste(input, restore: restore, target: run?.pasteTarget)
+                if owns(track) {
+                    run?.pasteReceipt = receipt
+                    if case .copied(let reason?) = receipt.state { lastStepNote = "\(reason). Copied to clipboard." }
+                }
             } catch {
-                refreshChecks()
+                if case PasteError.notTrusted = error { refreshChecks() }
                 throw error
             }
             return payload
