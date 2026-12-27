@@ -1,5 +1,10 @@
 Voice Pipes (formerly Voice Tools): a menu bar app that runs tracks, hotkey-triggered pipelines for dictation and read-aloud.
 
+**1.23.0**
+- **Switch microphones from the menu bar.** Hover over the Voice Pipes icon to see your mic, or click the mic name beside **Tracks** to change it. Choose **System** to follow your Mac or select a mic just for Voice Pipes.
+- **See which mic is recording.** **REC** shows the actual input, including a track's own choice. If your preferred mic disconnects, Voice Pipes shows the fallback and switches back when it returns. You can change the default without interrupting a recording.
+- **Control when the mic stays open.** In the same menu, open **Keep Microphone Ready**. Choose **Always** for instant starts, **After use** to keep the mic ready for five minutes, or **Off** to release it between takes. macOS shows its orange microphone control while the mic is open.
+
 **1.22.0**
 - **Recover a dictation when focus moves.** If another app takes focus or Voice Pipes loses the original text field, it skips the paste and puts your words on the clipboard. When you see **COPIED**, click where you want the text and press ⌘V.
 - **Copy straight from the HUD.** Some editors can't confirm a paste. If you see **SENT** and the words are missing, click **Copy to clipboard** in the HUD. Restoring the previous clipboard also respects anything you've copied since.

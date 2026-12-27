@@ -11,7 +11,7 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             if let version = updates.available { updateCard(version) }
-            section("Tracks") { tracks }
+            tracksSection
             if app.speaker.state != .idle { section("Now playing") { nowPlaying } }
             if !app.history.isEmpty { historySection }
             if app.worstCheck >= .warning { issuesCard }
@@ -25,6 +25,7 @@ struct MenuView: View {
         .background(Palette.bg000)
         .vpWindow()
         .onAppear {
+            InputDevices.shared.refresh()
             updates.poll()
             app.refreshChecks()
         }
@@ -125,6 +126,18 @@ struct MenuView: View {
         }
     }
 
+    private var tracksSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 0) {
+                SectionLabel("Tracks").fixedSize()
+                Spacer(minLength: 8)
+                MicrophoneMenu(store: app.store, mic: MicrophoneStatus(app))
+            }
+            .padding(.horizontal, 4)
+            tracks
+        }
+    }
+
     private var tracks: some View {
         VStack(spacing: 0) {
             ForEach(Array(app.store.tracks.enumerated()), id: \.element.id) { index, track in
@@ -216,6 +229,94 @@ struct MenuView: View {
         if let section { app.mainSection = section }
         openWindow(id: "main")
         NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+/// Both the menu bar tooltip and the panel show the app default at rest and the actual device during a take.
+struct MicrophoneStatus: Equatable {
+    enum Source: Equatable { case system, selected, fallback(String), recording, voiceover }
+    let source: Source
+    let name: String?
+
+    @MainActor init(_ app: AppState) {
+        if let session = app.voiceover {
+            // The voiceover keeps its own input open during the countdown and review, too.
+            source = session.phase == .recording ? .recording : .voiceover
+            name = session.recorder.deviceName
+        } else if let run = app.run, run.phase == .recording {
+            source = .recording
+            name = run.microphoneUnavailable ? nil : run.microphone
+        } else if let training = app.trainingMicrophone {
+            source = .recording
+            name = training
+        } else {
+            let selection = app.store.input
+            name = InputDevices.shared.resolved(selection)?.name
+            if selection == AudioInputs.system { source = .system }
+            else { source = name == selection ? .selected : .fallback(selection) }
+        }
+    }
+
+    var detail: String {
+        guard let name else { return "No microphone available" }
+        switch source {
+        case .system: return "System input · \(name)"
+        case .selected: return "Microphone · \(name)"
+        case .fallback(let input): return "Using \(name) while \(input) is disconnected"
+        case .recording: return "Recording with \(name)"
+        case .voiceover: return "Voiceover microphone · \(name)"
+        }
+    }
+}
+
+private struct MicrophoneMenu: View {
+    @Bindable var store: TrackStore
+    let mic: MicrophoneStatus
+
+    private var micColor: Color {
+        if mic.name == nil { return Palette.orange }
+        switch mic.source {
+        case .fallback: return Palette.orange
+        case .recording: return Palette.red
+        default: return Palette.purple
+        }
+    }
+
+    var body: some View {
+        Menu {
+            InputPicker.forApp(store).picker(mic.source == .recording ? "Default after recording" : "Voice Pipes input")
+                .pickerStyle(.inline)
+            Picker("Keep Microphone Ready", selection: $store.microphone) {
+                ForEach(MicReadiness.allCases) { option in
+                    Text(option == .afterUse ? "After use (5 min)" : option.label).tag(option)
+                }
+            }
+            .pickerStyle(.menu)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: mic.name == nil ? "mic.slash" : "mic.fill").foregroundStyle(micColor)
+                if mic.name != nil {
+                    switch mic.source {
+                    case .recording: Text("REC").font(VPFont.label).foregroundStyle(Palette.red)
+                    case .fallback: Text("Fallback ·").font(VPFont.micro).foregroundStyle(Palette.orange)
+                    case .system: Text("System ·").foregroundStyle(Palette.fgMuted)
+                    case .voiceover: Text("Voiceover ·").font(VPFont.micro).foregroundStyle(Palette.fgMuted)
+                    case .selected: EmptyView()
+                    }
+                }
+                Text(mic.name ?? "No microphone").lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+            }
+            .font(VPFont.caption)
+            .foregroundStyle(Palette.purple)
+            .contentShape(Rectangle().inset(by: -4))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Microphone")
+        .accessibilityValue(mic.detail)
+        .accessibilityHint("Choose the default input for Voice Pipes")
+        .help(mic.detail)
     }
 }
 

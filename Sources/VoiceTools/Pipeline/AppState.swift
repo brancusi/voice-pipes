@@ -55,6 +55,8 @@ struct ActiveRun {
     /// The mic a take recorded from, and the app in front when the run started (for History and the archive).
     var microphone: String?
     var app = NSWorkspace.shared.frontmostApplication?.localizedName
+    /// Keep the last mic in History even if the take ends before another input becomes available.
+    var microphoneUnavailable = false
     /// A dictation's original destination and the most recent Paste block's recovery action.
     var pasteTarget: PasteTarget?
     var pasteReceipt: PasteReceipt?
@@ -153,6 +155,8 @@ final class AppState {
     }
     /// A voiceover being recorded (`vp record-vo`): the HUD shows its script and takes its keys.
     var voiceover: VoiceoverSession?
+    /// Training a word records several takes on its own mic, outside a track run.
+    var trainingMicrophone: String?
 
     /// The HUD's read-along card is open; remembered, so the next read-aloud opens the same way.
     var readAlong = UserDefaults.standard.bool(forKey: "hud.readAlong") {
@@ -187,6 +191,17 @@ final class AppState {
         let made = AudioRecorder(input: input)
         recorders[input] = made
         return made
+    }
+
+    /// The menu shows the device actually opened for this run, which may differ from the app default.
+    @discardableResult
+    func startRecording(_ recorder: AudioRecorder, keepOriginal: Bool) throws -> Bool {
+        let id = run?.id
+        return try recorder.start(keepOriginal: keepOriginal) { [weak self] name in
+            guard let self, self.run?.id == id else { return }
+            if let name { self.run?.microphone = name }
+            self.run?.microphoneUnavailable = name == nil
+        }
     }
 
     /// The mic a track records from: its Microphone block's, or the app's ([settings] input).
@@ -594,7 +609,7 @@ final class AppState {
             }
         }
         do {
-            if try recorder.start(keepOriginal: steps.contains { if case .saveAudio = $0.kind { true } else { false } }) {
+            if try startRecording(recorder, keepOriginal: steps.contains { if case .saveAudio = $0.kind { true } else { false } }) {
                 run?.micLive = true
                 run?.micWakeMs = 0
             }
@@ -610,7 +625,6 @@ final class AppState {
         if steps.contains(where: { if case .fixWords = $0.kind { true } else { false } }) {
             _ = VocabularyStore.shared.prepareMatcher()
         }
-        run?.microphone = recorder.deviceName
         holdMusic(&captureHoldsMusic, true)
         let started = Date()
         capture = Capture(track: track, mode: mode, live: live, started: started, recorder: recorder)

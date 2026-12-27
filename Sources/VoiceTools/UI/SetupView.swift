@@ -161,7 +161,7 @@ struct SetupView: View {
             Card {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Input").font(VPFont.bodyStrong)
-                    InputPicker(selection: Binding { app.store.input } set: { app.store.input = $0 ?? AudioInputs.system })
+                    InputPicker.forApp(app.store)
                     Text("What tracks record from. A track can use another mic: open its Microphone block.")
                         .font(VPFont.caption).foregroundStyle(Palette.fgMuted).fixedSize(horizontal: false, vertical: true)
                     Hairline().padding(.vertical, 6)

@@ -12,41 +12,83 @@ extension EnvironmentValues {
     }
 }
 
+/// One live list for the menu, Setup and the track editor. Reading it never opens a microphone.
+@MainActor @Observable
+final class InputDevices {
+    static let shared = InputDevices()
+    private(set) var devices: [AudioInputs.Device] = []
+    private(set) var system: AudioInputs.Device?
+    @ObservationIgnored private var observer: AudioInputs.Observer?
+
+    private init() {
+        observer = AudioInputs.Observer { [weak self] in self?.refresh() }
+        refresh()
+    }
+
+    func refresh() {
+        // The config identifies mics by name. Match AudioInputs.resolve's first device with that name.
+        var names: Set<String> = [AudioInputs.system]
+        devices = AudioInputs.all().filter { names.insert($0.name).inserted }
+        system = AudioInputs.systemDevice()
+    }
+
+    func disconnected(_ input: String) -> Bool {
+        input != AudioInputs.system && !devices.contains { $0.name == input }
+    }
+
+    func resolved(_ input: String) -> AudioInputs.Device? {
+        devices.first { $0.name == input } ?? system
+    }
+
+    func label(_ input: String) -> String {
+        if input == AudioInputs.system { return system.map { "System (\($0.name))" } ?? "System" }
+        return disconnected(input) ? "\(input) (not connected)" : input
+    }
+}
+
 /// Picks a mic: the system's input or one by name. With `appDefault`, a first option "App default" (nil) follows
 /// Setup → Microphone. A mic that's named but not connected stays listed (and records from the system's meanwhile).
 struct InputPicker: View {
     @Binding var selection: String?
-    /// The app's input; nil when this picker sets it (Setup).
+    /// The app's input; nil when this picker sets it (Setup and the menu bar).
     var appDefault: String?
-    /// Re-read when the menu opens: mics come and go.
-    @State private var devices = AudioInputs.all()
+    private let inputs = InputDevices.shared
+
+    static func forApp(_ store: TrackStore) -> Self {
+        InputPicker(selection: Binding { store.input } set: { store.input = $0 ?? AudioInputs.system })
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker("Input", selection: $selection) {
-                if let appDefault {
-                    Text("App default · \(AudioInputs.label(appDefault))").tag(String?.none)
-                }
-                Text(AudioInputs.label(AudioInputs.system)).tag(String?.some(AudioInputs.system))
-                ForEach(devices, id: \.name) { device in
-                    Text(device.name + (device.bluetooth ? " · Bluetooth" : "")).tag(String?.some(device.name))
-                }
-                if let selection, selection != AudioInputs.system, !devices.contains(where: { $0.name == selection }) {
-                    Text("\(selection) (not connected)").tag(String?.some(selection))
-                }
-            }
-            .labelsHidden().frame(maxWidth: 320)
-            .onAppear { devices = AudioInputs.all() }
-            .onHover { if $0 { devices = AudioInputs.all() } }
+            picker("Input").labelsHidden().frame(maxWidth: 320)
+                .onAppear { inputs.refresh() }
             if let note { Text(note).font(VPFont.caption).foregroundStyle(Palette.fgMuted).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    /// Also shown inline in the menu bar's microphone menu.
+    func picker(_ title: String) -> some View {
+        Picker(title, selection: $selection) {
+            if let appDefault {
+                Text("App default · \(inputs.label(appDefault))").tag(String?.none)
+            }
+            Text(inputs.label(AudioInputs.system)).tag(String?.some(AudioInputs.system))
+            ForEach(inputs.devices, id: \.name) { device in
+                Text(device.name + (device.bluetooth ? " · Bluetooth" : "")).tag(String?.some(device.name))
+            }
+            if let selection, inputs.disconnected(selection) {
+                Text(inputs.label(selection)).tag(String?.some(selection))
+            }
         }
     }
 
     /// What's worth knowing about the mic this resolves to.
     private var note: String? {
         let input = selection ?? appDefault ?? AudioInputs.system
-        if !AudioInputs.isConnected(input) { return "Not connected: records from \(AudioInputs.label(AudioInputs.system)) until it is." }
-        if AudioInputs.resolve(input)?.bluetooth == true {
+        if inputs.disconnected(input) {
+            return inputs.system.map { "Voice Pipes uses \($0.name) while \(input) is disconnected." } ?? "No microphone connected."
+        }
+        if inputs.resolved(input)?.bluetooth == true {
             return "Bluetooth: not kept ready (it would put the headset in call mode), so a take starts a moment after you press."
         }
         return nil

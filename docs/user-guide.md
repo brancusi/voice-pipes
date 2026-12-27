@@ -192,6 +192,17 @@ The Wrangler, the Voice Pipes cowboy, in his hat. While you're recording he rais
 his hat. A dot appears when an update is waiting, a speaker shows while something is read aloud, and a warning
 triangle means Setup needs attention.
 
+Hover over the Wrangler to see the microphone, or click him and look beside **Tracks**. Click the mic name to
+choose a **Voice Pipes input**. **System** follows the Mac's input and shows its name. Choosing a specific mic
+leaves other apps alone. If it disconnects, **Fallback** shows the mic Voice Pipes will use until it returns.
+During a take, **REC** shows the actual input, including a track's own choice. Switching the default leaves the
+current recording and track overrides alone. For vocabulary training, the new input applies when you start a
+new series of takes.
+
+The same menu has **Keep Microphone Ready**. macOS can show its own orange microphone control while the mic is
+open. Choose **Off** to close it between takes, or **After use** to keep it ready for five minutes. A closed mic
+takes a moment to start. These choices also appear in **Setup → Microphone**.
+
 **Appearance** (Setup → Appearance): **Auto** follows your Mac, **Daylight** is always light (bone paper and ink),
 **Sundown** is always dark (desert earth, sunset accents). The HUD stays dark either way.
 
@@ -282,7 +293,7 @@ the version, your first few hotkeys, **Release notes** and **Check for updates**
   A track can record from another mic: open its **Microphone** block and pick one (*App default* follows this
   setting). A named mic that isn't plugged in records from the system input until it's back. **Keep the microphone ready**: *Always* (the default), *After use* (5 minutes after each take)
   or *Off*. While the microphone is open, a take starts instantly and includes the half second before you pressed,
-  so your first word isn't clipped. macOS shows its orange mic dot the whole time. With *Off*, the mic opens when
+  so your first word isn't clipped. macOS indicates microphone use while it's open. With *Off*, the mic opens when
   you press: 0.15–0.5 s later, depending on the mic. Bluetooth headsets are never kept open, because that would put
   them in call mode, so a track set to a headset starts a moment after you press; a track on the laptop's mic stays
   instant. Every mic an enabled track uses is kept ready. Same as `input` and `microphone` under `[settings]` in

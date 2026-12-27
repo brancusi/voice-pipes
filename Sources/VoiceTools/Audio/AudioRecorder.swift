@@ -27,7 +27,7 @@ enum MicReadiness: String, CaseIterable, Identifiable, Sendable {
 
     var detail: String {
         switch self {
-        case .always: "The microphone stays open, so a take starts instantly and keeps the half second before you pressed. macOS shows the orange mic dot the whole time. The audio stays in memory until you press, and is never saved."
+        case .always: "The microphone stays open for an instant start. A short buffer in memory lets each take include the half second before you pressed. macOS shows its orange microphone indicator while the mic is open."
         case .afterUse: "The microphone stays open for 5 minutes after each take, so the next one starts instantly. The first take after a quiet spell can miss its first half second."
         case .off: "The microphone opens when you press. Depending on the mic, the first 0.15–0.5 s can be cut off."
         }
@@ -43,6 +43,27 @@ enum AudioInputs {
         let id: AudioDeviceID
         let name: String
         let bluetooth: Bool
+    }
+
+    /// Recorders and input pickers both follow hot-plugging and changes in Sound settings.
+    final class Observer {
+        private static let addresses = [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice].map {
+            AudioObjectPropertyAddress(mSelector: $0, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        }
+        private let listener: AudioObjectPropertyListenerBlock
+
+        init(_ changed: @escaping () -> Void) {
+            listener = { _, _ in changed() }
+            for var address in Self.addresses {
+                AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
+            }
+        }
+
+        deinit {
+            for var address in Self.addresses {
+                AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
+            }
+        }
     }
 
     /// Every device that can record, in the order macOS lists them.
@@ -145,12 +166,12 @@ final class AudioRecorder: @unchecked Sendable {
     private var coolDown: DispatchWorkItem?
     /// The device the engine records from, and the check that it still delivers audio.
     private var openDevice: AudioDeviceID?
-    /// The name of the mic last opened (what a take records from), for History.
-    private(set) var deviceName: String?
+    /// Reports the actual input of the current take, including any mid-take switches. Main thread only.
+    private var onDevice: ((String?) -> Void)?
     private var watchdog: Timer?
     /// Reopens in a row that didn't bring audio back; the watchdog gives up after a few (a device that's gone dead).
     private var silentReopens = 0
-    private var deviceListener: AudioObjectPropertyListenerBlock?
+    private var deviceObserver: AudioInputs.Observer?
     /// A running engine that's this long without audio has lost its device.
     private static let silentLimit: TimeInterval = 0.75
 
@@ -173,22 +194,15 @@ final class AudioRecorder: @unchecked Sendable {
 
     init(input: String = AudioInputs.system) {
         self.input = input
-        observeDevices()
+        deviceObserver = AudioInputs.Observer { [weak self] in self?.devicesChanged() }
     }
 
-    deinit {
-        watchdog?.invalidate()
-        if let deviceListener {
-            for var address in Self.deviceAddresses {
-                AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, deviceListener)
-            }
-        }
-    }
+    deinit { watchdog?.invalidate() }
 
     /// Returns true if the mic was already hearing when pressed. `keepOriginal` also keeps the take
     /// at the microphone's own rate for `takeOriginal()`.
     @discardableResult
-    func start(keepOriginal: Bool = false) throws -> Bool {
+    func start(keepOriginal: Bool = false, onDevice: ((String?) -> Void)? = nil) throws -> Bool {
         coolDown?.cancel()
         coolDown = nil
         // An open microphone that's gone quiet (its device changed without telling the engine) is reopened, so this
@@ -210,6 +224,8 @@ final class AudioRecorder: @unchecked Sendable {
         }
         // A cold mic can deliver its first buffer during startEngine(), before capturing was set.
         if live && !wasOpen { onLive?() }
+        self.onDevice = onDevice
+        onDevice?(mic?.device.name)
         return live && wasOpen
     }
 
@@ -235,6 +251,7 @@ final class AudioRecorder: @unchecked Sendable {
 
     /// Ends the take and returns everything recorded. The microphone stays open if `readiness` says so.
     func stop() -> [Float] {
+        onDevice = nil
         let taken = lock.withLock {
             capturing = false
             let taken = samples
@@ -248,9 +265,9 @@ final class AudioRecorder: @unchecked Sendable {
 
     // MARK: Engine
 
-    /// Permission or a usable device can arrive after the initial attempt to keep this mic open.
+    /// A device can return after restart() ran out of retries. Readiness only applies between takes.
     func prepareIfNeeded() {
-        guard !running, readiness == .always else { return }
+        guard !running, readiness == .always || lock.withLock({ capturing }) else { return }
         restart()
     }
 
@@ -300,7 +317,7 @@ final class AudioRecorder: @unchecked Sendable {
         lock.withLock { lastBuffer = ProcessInfo.processInfo.systemUptime }
         running = true
         openDevice = mic?.device.id
-        deviceName = mic?.device.name
+        onDevice?(mic?.device.name)
         startWatchdog()
     }
 
@@ -311,6 +328,7 @@ final class AudioRecorder: @unchecked Sendable {
         guard running else { return }
         running = false
         openDevice = nil
+        onDevice?(nil)
         watchdog?.invalidate()
         watchdog = nil
         lock.withLock {
@@ -334,24 +352,12 @@ final class AudioRecorder: @unchecked Sendable {
         }
     }
 
-    private static let deviceAddresses = [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice].map {
-        AudioObjectPropertyAddress(mSelector: $0, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-    }
-
     /// Mics connecting and disconnecting, and the system's input changing: if the mic this recorder means is now a
     /// different device (a named mic came back, or went and the system's input stands in), reopen on it.
-    private func observeDevices() {
-        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            guard let self else { return }
-            // Switching away from Bluetooth or reconnecting a mic can leave an Always recorder closed.
-            guard self.running else { self.prepareIfNeeded(); return }
-            guard AudioInputs.resolve(self.input)?.id != self.openDevice else { return }
-            self.reopen("microphone changed")
-        }
-        deviceListener = listener
-        for var address in Self.deviceAddresses {
-            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
-        }
+    private func devicesChanged() {
+        guard running else { prepareIfNeeded(); return }
+        guard AudioInputs.resolve(input)?.id != openDevice else { return }
+        reopen("microphone changed")
     }
 
     /// Reopens on the current device, keeping the take in progress.

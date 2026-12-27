@@ -176,6 +176,9 @@ enum MenuBarPanel {
     static func open() { if !isOpen { statusButton?.performClick(nil) } }
     static func close() { if isOpen { statusButton?.performClick(nil) } }
 
+    /// MenuBarExtra doesn't forward SwiftUI's .help to its status button.
+    static func setToolTip(_ text: String) { statusButton?.toolTip = text }
+
     private static var panel: NSWindow? {
         NSApp.windows.first { NSStringFromClass(type(of: $0)).contains("MenuBarExtra") }
     }

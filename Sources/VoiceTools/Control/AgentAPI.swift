@@ -461,7 +461,7 @@ extension AppState {
             Task { @MainActor in self?.run?.level = level }
         }
         let keepOriginal = track?.allSteps.contains { if case .saveAudio = $0.kind { true } else { false } } ?? false
-        do { try recorder.start(keepOriginal: keepOriginal) } catch {
+        do { try startRecording(recorder, keepOriginal: keepOriginal) } catch {
             run = nil
             throw AgentError.microphone(error)
         }

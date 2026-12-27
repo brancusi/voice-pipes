@@ -712,7 +712,9 @@ private struct VocabularyView: View {
         }
         .sheet(isPresented: Binding { training != nil } set: { if !$0 { training = nil } }) {
             if let index = store.entries.firstIndex(where: { $0.id == training }) {
-                TrainWordSheet(parakeet: parakeet, entry: $store.entries[index], input: app.store.input)
+                TrainWordSheet(parakeet: parakeet, entry: $store.entries[index], input: app.store.input) { [app] name in
+                    app.trainingMicrophone = name
+                }
             }
         }
     }

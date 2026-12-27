@@ -33,6 +33,9 @@ struct VoiceToolsApp: App {
             MenuView(app: app).environmentObject(updates)
         } label: {
             menuBarIcon
+                .onChange(of: MicrophoneStatus(app), initial: true) { _, mic in
+                    MenuBarPanel.setToolTip("Voice Pipes\n\(mic.detail)")
+                }
                 .modifier(WindowRequests(updates: updates))
         }
         .menuBarExtraStyle(.window)

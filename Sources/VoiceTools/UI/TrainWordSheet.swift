@@ -23,13 +23,17 @@ struct TrainWordSheet: View {
     #endif
 
     /// `input`: the mic to record from (the app's, so words are trained on the mic you dictate with).
-    init(parakeet: ParakeetService, entry: Binding<VocabularyEntry>, input: String = AudioInputs.system) {
+    init(parakeet: ParakeetService, entry: Binding<VocabularyEntry>, input: String = AudioInputs.system,
+         onDevice: ((String?) -> Void)? = nil) {
         self.parakeet = parakeet
         _entry = entry
-        _recorder = State(initialValue: AudioRecorder(input: input))
+        self.input = input
+        self.onDevice = onDevice
     }
 
-    @State private var recorder: AudioRecorder
+    private var input = AudioInputs.system
+    private var onDevice: ((String?) -> Void)?
+    @State private var recorder: AudioRecorder?
     @State private var takes: [VocabularyTrainer.Take] = []
     /// The sentences to read: written for this word by `TrainingSentences`, else the built-in ones.
     @State private var sentences: [String] = []
@@ -40,7 +44,7 @@ struct TrainWordSheet: View {
     /// Jev's probability from which a result is ticked (the slider); kept between sessions. 30%: measured 2026-10-05,
     /// Jev's numbers run low, and 30% ticked 29 of 32 real garbles and 3 of 19 real words (60% ticked only 6 garbles).
     @AppStorage("vocabulary.threshold") private var threshold = 0.3
-    @State private var recording = false
+    private var recording: Bool { recorder != nil }
     @State private var takeStarted = Date()
     @State private var level: Float = 0
     @State private var useVoices = true
@@ -76,7 +80,6 @@ struct TrainWordSheet: View {
          preview: (VocabularyTrainer.Report, [String: Double], Int, Double)) {
         self.parakeet = parakeet
         _entry = entry
-        _recorder = State(initialValue: AudioRecorder())
         _report = State(initialValue: preview.0)
         _verdicts = State(initialValue: preview.1)
         _takes = State(initialValue: Array(repeating: VocabularyTrainer.Take(samples: [], sentence: ""), count: preview.2))
@@ -112,7 +115,7 @@ struct TrainWordSheet: View {
         .background(Palette.bg100)
         .vpWindow()
         .onAppear { if sentences.isEmpty, report == nil { writeSentences() } }
-        .onDisappear { if recording { _ = recorder.stop() } }
+        .onDisappear { if recording { _ = stopTakes() } }
     }
 
     /// Before training: what to do, the takes, and the Train button with its progress.
@@ -252,10 +255,12 @@ struct TrainWordSheet: View {
 
     private func startTakes() {
         message = nil
+        // The menu can change the default while the sheet is open. Keep a series on the same recorder.
+        let recorder = AudioRecorder(input: input)
         recorder.onLevel = { value in Task { @MainActor in level = value } }
         do {
-            try recorder.start()
-            recording = true
+            try recorder.start(onDevice: onDevice)
+            self.recorder = recorder
             takeStarted = Date()
         } catch {
             let suggestion = (error as? RecorderError)?.recoverySuggestion
@@ -265,29 +270,34 @@ struct TrainWordSheet: View {
 
     /// Throws away what's been said in this take and starts it again, same sentence.
     private func redoTake() {
-        _ = recorder.cut()
+        _ = recorder?.cut()
         takeStarted = Date()
         message = "Take \(takes.count + 1) started over."
     }
 
+    private func stopTakes() -> [Float] {
+        let samples = recorder?.stop() ?? []
+        recorder = nil
+        onDevice?(nil)
+        level = 0
+        return samples
+    }
+
     /// Stops recording without keeping the take in progress.
     private func discardTake() {
-        _ = recorder.stop()
-        recording = false
-        level = 0
+        _ = stopTakes()
         message = "That take wasn't kept."
     }
 
     /// Ends this take and starts the next one without stopping the microphone.
     private func nextTake() {
+        guard let recorder else { return }
         keep(recorder.cut())
         takeStarted = Date()
     }
 
     private func finishTakes() {
-        keep(recorder.stop())
-        recording = false
-        level = 0
+        keep(stopTakes())
     }
 
     /// The sentence to read for the take being recorded.

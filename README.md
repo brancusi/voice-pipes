@@ -49,8 +49,8 @@ command-line tool), runs tracks, speaks, listens, transcribes and manages keys, 
 
 ## A quick tour
 
-- **Menu bar panel** — a launcher: your tracks (click to run), what's playing, the last few runs, and one line
-  when something needs fixing.
+- **Menu bar panel** — hover over the icon to see your mic. Open the panel to switch inputs beside **Tracks**,
+  run a track, control playback, copy a recent result or see what needs fixing.
 - **Voice Pipes window** (panel → *Open Voice Pipes…*) — **Tracks** (build and edit pipelines), **History**
   (every run's text, kept on disk, searchable and copyable), **Vocabulary** (words transcription gets wrong, with training), **Setup**
   (checks, keys, on-device models, updates). While it's open the app is in the Dock and ⌘Tab.
