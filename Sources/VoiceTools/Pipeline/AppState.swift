@@ -34,6 +34,8 @@ struct ActiveRun {
     var liveText = ""
     /// Which model is answering (and, for a Route step, the route Jev picked), shown under the HUD tag.
     var modelInfo: String?
+    /// How to recover from a microphone error, shown separately so the tag can't cut it off.
+    var recoverySuggestion: String?
     var level: Float = 0
     /// While false the microphone is still waking (a Bluetooth headset switching to call mode): the HUD says so, and
     /// REC's clock starts when it turns true.
@@ -571,7 +573,7 @@ final class AppState {
         do {
             try recorder.start(keepOriginal: track.allSteps.contains { if case .saveAudio = $0.kind { true } else { false } })
         } catch {
-            show(failure: "Microphone unavailable: \(error.localizedDescription)", for: track)
+            show(error: error, for: track)
             return
         }
         run?.microphone = recorder.deviceName
@@ -738,7 +740,7 @@ final class AppState {
                 if let outcome = stopped() { return outcome }
                 // Keep what the run had so far, so a dictation whose paste failed can still be copied.
                 let total = record(track, startedAt: startedAt, heard: heard, failure: error.localizedDescription)
-                show(failure: error.localizedDescription, for: track)
+                show(error: error, for: track)
                 emit(["event": "run.failed", "track": track.slug ?? track.name, "error": error.localizedDescription])
                 return RunOutcome(text: run?.liveText, totalMs: total, failure: error.localizedDescription)
             }
@@ -969,7 +971,7 @@ final class AppState {
         case .teleprompter(let countdown, let folder, let format, let output, let input):
             let script = VoiceoverScript(try text(of: payload))
             guard !script.tokens.isEmpty else { throw PipelineError.noText }
-            guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { throw PipelineError.noMicrophone }
+            guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { throw RecorderError.permission }
             let directory = FolderPanel.url(folder.trimmingCharacters(in: .whitespaces).isEmpty ? TeleprompterOutput.defaultFolder : folder)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let stamp = Self.takeStamp.string(from: Date())
@@ -1171,12 +1173,17 @@ final class AppState {
         return text
     }
 
-    private func show(failure message: String, for track: Track) {
+    private func show(error: Error, for track: Track) {
+        show(failure: error.localizedDescription, for: track, suggestion: (error as? RecorderError)?.recoverySuggestion)
+    }
+
+    private func show(failure message: String, for track: Track, suggestion: String? = nil) {
         if run == nil || run?.trackID != track.id {
             run = ActiveRun(trackID: track.id, trackName: track.name, colorHex: track.colorHex,
                             stepTitles: track.steps.map(\.kind.title), phase: .processing, currentStep: 0,
                             stepMs: Array(repeating: nil, count: track.steps.count))
         }
+        run?.recoverySuggestion = suggestion
         run?.phase = .failed(message)
         let id = run?.id
         Task {
@@ -1194,7 +1201,6 @@ enum PipelineError: LocalizedError {
     case noRoutes
     case noBranches
     case voiceoverCancelled
-    case noMicrophone
 
     var errorDescription: String? {
         switch self {
@@ -1204,7 +1210,6 @@ enum PipelineError: LocalizedError {
         case .noRoutes: "Route · Jev needs at least one route."
         case .noBranches: "Branch · Jev needs at least one branch."
         case .voiceoverCancelled: "Voiceover cancelled."
-        case .noMicrophone: "Voice Pipes isn't allowed to use the microphone (Setup → Microphone)."
         }
     }
 }

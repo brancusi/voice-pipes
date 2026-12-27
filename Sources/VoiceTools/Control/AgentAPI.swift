@@ -397,7 +397,7 @@ extension AppState {
         } catch let error as AgentError {
             throw error
         } catch {
-            throw AgentError("no_microphone", "Microphone unavailable: \(error.localizedDescription)")
+            throw AgentError.microphone(error)
         }
         var reply: [String: Any] = ["accepted": result.accepted, "duration": (result.duration * 1000).rounded() / 1000]
         if result.accepted {
@@ -461,7 +461,7 @@ extension AppState {
         let keepOriginal = track?.allSteps.contains { if case .saveAudio = $0.kind { true } else { false } } ?? false
         do { try recorder.start(keepOriginal: keepOriginal) } catch {
             run = nil
-            throw AgentError("no_microphone", "Microphone unavailable: \(error.localizedDescription)")
+            throw AgentError.microphone(error)
         }
         let started = Date()
         while Date().timeIntervalSince(started) < maxSeconds, !meter.done, !agentCancelled {
@@ -717,6 +717,10 @@ struct AgentError: Error {
         self.code = code
         self.message = message
         self.hint = hint
+    }
+
+    static func microphone(_ error: Error) -> AgentError {
+        AgentError("no_microphone", error.localizedDescription, hint: (error as? RecorderError)?.recoverySuggestion)
     }
 }
 

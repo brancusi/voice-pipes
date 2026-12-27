@@ -1,5 +1,4 @@
 @preconcurrency import AVFoundation
-import CoreAudio
 
 /// Records a voiceover take at the microphone's own rate, mono (the channel that carries sound), untouched: what's written to the
 /// file. A 16 kHz copy goes to live transcription and the level to the HUD's meter. Its own input unit, beside the
@@ -21,15 +20,14 @@ final class VoiceoverRecorder: @unchecked Sendable {
     /// Opens the microphone (the countdown runs while it wakes); nothing is kept until `record()`.
     func open(input: String) throws {
         guard mic == nil else { return }
-        guard let device = AudioInputs.resolve(input) else { throw RecorderError.noFormat }
         var converter: AVAudioConverter?
         let target = target
-        mic = try HALInput(device: device.id) { [weak self] buffer in
+        mic = try HALInput(input: input) { [weak self] buffer in
             if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: target) }
             self?.process(buffer, converter)
         }
         sampleRate = mic?.format.sampleRate ?? 48_000
-        deviceName = device.name
+        deviceName = mic?.device.name
     }
 
     func record() { lock.withLock { capturing = true } }

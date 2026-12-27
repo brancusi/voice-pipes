@@ -274,12 +274,10 @@ final class AudioRecorder: @unchecked Sendable {
     }
 
     private func startEngine() throws {
-        // A named mic that isn't connected resolves to the system's input.
-        guard let device = AudioInputs.resolve(input) else { throw RecorderError.noFormat }
         let target = targetFormat
         var converter: AVAudioConverter?
         // Opening blocks while the device starts (~430 ms for the Studio Display mic).
-        mic = try HALInput(device: device.id) { [weak self] buffer in
+        mic = try HALInput(input: input) { [weak self] buffer in
             // Audio thread. The converter follows the device's format (its own rate: a named mic needn't match the
             // system input's, e.g. AirPods in call mode at 24 kHz).
             if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: target) }
@@ -288,8 +286,8 @@ final class AudioRecorder: @unchecked Sendable {
         }
         lock.withLock { lastBuffer = ProcessInfo.processInfo.systemUptime }
         running = true
-        openDevice = device.id
-        deviceName = device.name
+        openDevice = mic?.device.id
+        deviceName = mic?.device.name
         startWatchdog()
     }
 
@@ -425,16 +423,6 @@ struct OriginalAudio: Sendable {
     let samples: [Float]
     let sampleRate: Double
     var seconds: Double { Double(samples.count) / sampleRate }
-}
-
-enum RecorderError: LocalizedError {
-    case noFormat
-
-    var errorDescription: String? {
-        switch self {
-        case .noFormat: "The microphone isn't ready (it may be connecting or switching). Try again in a moment."
-        }
-    }
 }
 
 enum WAV {

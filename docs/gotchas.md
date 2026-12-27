@@ -90,6 +90,12 @@ worked. → `HALInput` passes on one channel: it tracks each channel's smoothed 
 12 dB louder, so a silent first channel is left within a few blocks and a stereo pair stays on its first side. Check a
 device's channels with `ffmpeg -f avfoundation -i ":<device>" -t 5 x.wav` and `astats`.
 
+**Inputs above stereo need a channel layout.** A MixPre-6 can switch from two to eight USB inputs while staying
+at 44.1 kHz. `AVAudioFormat(standardFormatWithSampleRate:channels:)` returns nil above two channels, even when
+Core Audio reports a valid stream. `HALInput` uses `kAudioChannelLayoutTag_DiscreteInOrder` with the channel count
+so the mic selector sees every input in device order. To check this without changing a device, test the format and
+buffer allocation with 1, 2 and 8 channels at 44.1 and 48 kHz. Zero channels or 0 Hz should still fail.
+
 **History in SQLite (1.9.0).** The JSON file was rewritten whole on every run and lived in memory. → `history.sqlite`
 via the system `SQLite3` module (no package). Measured with 50,000 runs (164 MB): 0.2 ms to add a run, 2 ms for a page,
 25 ms for the widest search ("um", 5,200 matches). FTS5's `trigram` tokenizer gives substring search, but only for 3+

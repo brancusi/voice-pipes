@@ -258,7 +258,8 @@ struct TrainWordSheet: View {
             recording = true
             takeStarted = Date()
         } catch {
-            message = "Microphone unavailable: \(error.localizedDescription)"
+            let suggestion = (error as? RecorderError)?.recoverySuggestion
+            message = [error.localizedDescription, suggestion].compactMap { $0 }.joined(separator: " ")
         }
     }
 

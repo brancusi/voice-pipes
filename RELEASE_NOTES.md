@@ -1,5 +1,9 @@
 Voice Pipes (formerly Voice Tools): a menu bar app that runs tracks, hotkey-triggered pipelines for dictation and read-aloud.
 
+**1.21.3**
+- **Record with more than two inputs.** You can leave an interface like the MixPre-6 in eight-channel mode. Dictation, Save audio and voiceovers now open the interface and use the channel carrying sound.
+- **Clearer microphone errors.** The recording indicator shows what went wrong and puts the next step on a separate line. If the input format fails, you'll see the microphone name, channel count and sample rate.
+
 **1.21.2**
 - **Audio interfaces with the mic on input 2 now record.** Voice Pipes used only a microphone's first channel, so an interface that sends your mic on its second channel (a MixPre-6 with the mic plugged into input 2, for example) recorded silence, even though QuickTime heard it fine. It now uses the channel that's actually carrying sound, for dictation, Save audio and voiceovers alike. A stereo pair still records from its first side unless the other is clearly louder.
 

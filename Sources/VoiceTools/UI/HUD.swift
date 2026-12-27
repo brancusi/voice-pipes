@@ -305,7 +305,7 @@ struct HUDView: View {
             if let run = app.run {
                 VStack(spacing: 3) {
                     content(run)
-                    if let info = run.modelInfo, run.phase != .recording { ModelLine(text: info) }
+                    if let info = run.recoverySuggestion ?? run.modelInfo, run.phase != .recording { HUDSubtitle(text: info) }
                 }
                 .transition(.opacity)
             }
@@ -355,7 +355,9 @@ struct HUDView: View {
             }
         case .failed(let message):
             HUDTag(state: .failed, label: "ERR", detail: Self.firstLine(message),
+                   detailTruncation: run.recoverySuggestion == nil ? .tail : .middle,
                    onDetails: Self.detailsID(run).map { id in { app.showRunDetails(id) } }, onClose: app.dismissProblem)
+                .help(Self.firstLine(message))
         }
     }
 }
@@ -367,6 +369,8 @@ struct HUDTag: View {
     let state: State
     let label: String
     var detail: String?
+    /// A long mic name can otherwise hide the format or error code at the end.
+    var detailTruncation: Text.TruncationMode = .tail
     var level: Float?
     /// Dictation so far (streaming modes), shown with its tail visible and a sage cursor.
     var liveText: String?
@@ -382,7 +386,7 @@ struct HUDTag: View {
         HStack(spacing: 7) {
             Rectangle().fill(color).frame(width: 7, height: 7)
             Text(label).foregroundStyle(Palette.hudFG)
-            if let detail { Text(detail).foregroundStyle(Palette.hudMuted).truncationMode(.tail) }
+            if let detail { Text(detail).foregroundStyle(Palette.hudMuted).truncationMode(detailTruncation) }
             if let level { Meter(level: level) }
             if let liveText {
                 Text(liveText).foregroundStyle(Palette.hudFG).truncationMode(.head).frame(maxWidth: 260, alignment: .leading)
@@ -479,8 +483,8 @@ struct PlaybackControls: View {
     }
 }
 
-/// The model answering this run (and the route Jev picked), on a quieter line under the tag.
-struct ModelLine: View {
+/// The model answering this run, or a recovery suggestion, on a quieter line under the tag.
+private struct HUDSubtitle: View {
     let text: String
 
     var body: some View {
