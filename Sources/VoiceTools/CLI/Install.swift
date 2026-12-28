@@ -426,8 +426,11 @@ enum AgentsInstaller {
           the person at the Mac grants Microphone and Accessibility. Tell them the **one** next action. If
           the app is absent from Accessibility, drag the helper icon into the list or use **+**, then turn it on.
           A denied mic needs Settings. A restricted mic needs Screen Time or the Mac administrator.
+        - For `choose_shortcut`, ask them to keep the displayed shortcut or click **Change…** and press
+          their preferred keys, then click **Continue**. The default is to hold Option–Space. For `shortcut`,
+          ask them to finish editing or choose an available shortcut. Leave the choice to them.
         - Recheck quietly with `vp setup --check --json`. While `loading`, wait between checks. On `failed`
-          show Retry. For `no_input`, `shortcut`, `track` or `config`, use `vp inputs`, `vp tracks` or
+          show Retry. For `no_input`, `track` or `config`, use `vp inputs`, `vp tracks` or
           `vp config check` as appropriate. Never overwrite a custom setup to make the check pass.
           Older releases use `vp status --json` and `vp open onboarding --step permissions`.
         - Check `vp agents status --json` and `vp config check`. Respect an opt-out. A `linked` or `custom`
@@ -626,7 +629,8 @@ enum AgentsInstaller {
           `--section title|triggers|pipeline` scrolls to a part.
         - `vp open history [--track <id>] [--search "…"] [--run <n>]`, `vp open vocabulary [--word "…"] [--add]`,
           `vp open setup [--section checks|connections|cli|models|microphone|archive|appearance|reading|updates|uninstall] [--field openrouter-key]`,
-          `vp open onboarding` (permissions or practice), `vp open menu` (the menu bar
+          `vp open onboarding` (permissions, shortcut or practice), `vp open onboarding --step shortcut`
+          to review the shortcut, `vp open menu` (the menu bar
           panel), `vp open about`.
         - `--background` shows a window without taking the keyboard from the user's current app.
         - `vp close main|menu|reading|about|onboarding|sheet|all`.

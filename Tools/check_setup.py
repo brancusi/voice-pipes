@@ -64,6 +64,7 @@ def check(home):
     bundled = run(EXE, "--cli", "agents", "print")
     assert bundled == cli("agents", "print")["skill"]
     assert bundled.startswith("---\nname: voice-pipes\n") and "vp setup --check --json" in bundled
+    assert "choose_shortcut" in bundled and "vp open onboarding --step shortcut" in bundled
     assert "https://voicepipes.app/install.md" in bundled and "Reference: every block" in bundled
     status = cli("agents", "install")
     assert len(status["skill"]) == 2 and status["preserved"] == []

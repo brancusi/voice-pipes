@@ -214,6 +214,7 @@ final class AppState {
 
     /// Show the setup window: a first launch, or a permission is missing and setup was never finished.
     let needsOnboarding: Bool
+    var choosingShortcut = false
 
     /// The run on show is this task's: the same track, and (inside `runSteps`) not stopped or replaced since.
     func owns(_ track: Track) -> Bool {
@@ -285,7 +286,10 @@ final class AppState {
         self.store = store ?? TrackStore()
         historyStore = history ?? HistoryStore()
         archive = DictationArchive(database: historyStore.database)
-        needsOnboarding = startServices && Onboarding.shouldShow(freshInstall: Onboarding.consumeFreshStart() || self.store.createdFresh)
+        let fresh = startServices && (Onboarding.consumeFreshStart() || self.store.createdFresh)
+        if fresh { Onboarding.shortcutPending = true }
+        needsOnboarding = startServices && Onboarding.shouldShow(freshInstall: fresh)
+        choosingShortcut = startServices && Onboarding.shortcutPending
         guard startServices else { return }
         archive.apply(self.store.archive)
         self.store.onArchiveChanged = { [weak self] in self?.archive.apply($0) }

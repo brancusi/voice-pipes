@@ -8,7 +8,7 @@ order: 0
 Voice Pipes is a Mac menu bar app that runs **tracks**: hotkey-triggered pipelines of blocks that transcribe, fix
 your words, ask a model, branch on what the text is, paste, speak or call your own endpoint. These docs cover the
 [menu bar panel](/docs/menu-bar), installation, the `vp` command-line tool, config files, reading aloud and
-the skill for coding agents. They match Voice Pipes **1.25.0**.
+the skill for coding agents. They match Voice Pipes **1.26.0**.
 
 ## Get started
 
@@ -18,7 +18,8 @@ the skill for coding agents. They match Voice Pipes **1.25.0**.
 Install Voice Pipes on this Mac using https://voicepipes.app/install.md and check dictation setup.
 ```
 
-Allow Microphone and Accessibility. Hold **Option–Space** to speak, then release to paste.
+Allow Microphone and Accessibility. Keep **Option–Space** or choose your own shortcut, then click
+**Continue**. By default, hold the keys to speak and release to paste.
 The two local starters work without keys. To check setup in Terminal:
 
 ```sh

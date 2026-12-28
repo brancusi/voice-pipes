@@ -41,14 +41,19 @@ background. The first download needs internet access and totals about 1 GB. No a
 2. Click **Open Accessibility**. Switch on **Voice Pipes** for paste and reading selections. If missing, drag
    the helper’s app icon into the list or click **+** and choose Voice Pipes from Applications.
    Only you can approve these permissions. The helper closes when access changes.
+3. Choose your Fast dictation shortcut. Keep **Option–Space** with **Press & hold** or click **Change…**
+   and press your preferred keys. Press Esc to cancel an edit. Setup shows your existing shortcut if you
+   already have one. Click **Continue**.
 
-When local transcription is ready, hold **Option–Space**, say a sentence and release. The practice box and
-everything else are optional. You can dictate in another app while the local voice is still loading.
+Try the shortcut above the practice box. When your sentence appears, the guide confirms **Dictation worked.**
+Click **Change shortcut…** to try another binding or **Done** to finish or skip practice.
+You can dictate in another app while the local voice is still loading.
 Dictations are saved to local History. Setup offers **Retry** if the model fails to load.
 
 **Not now** closes the guide. Reopen it with **Open main window → Setup → Run setup again…**.
 `vp setup` opens only unfinished setup. `vp setup --check --json` checks without starting or focusing the app.
-A successful check can still say `ready: false`. Follow `next`. `input_available: false` means the selected mic
+A successful check can still say `ready: false`. Follow `next`. For `choose_shortcut`, confirm your choice
+in the welcome window. `vp open onboarding --step shortcut` reopens that step. `input_available: false` means the selected mic
 and the system fallback are unavailable. Connect one or select an input in macOS **Sound**.
 
 ## Tracks

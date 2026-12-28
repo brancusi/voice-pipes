@@ -605,10 +605,10 @@ extension AppState {
                 mainSection = .setup
                 nav.setupSection = section
             } else {
-                guard ["welcome", "permissions", "try"].contains(name) else {
+                guard ["welcome", "permissions", "shortcut", "try"].contains(name) else {
                     throw AgentError("no_such_step", "Setup has no step '\(name)'.", hint: "vp open onboarding")
                 }
-                OnboardingController.shared.show(self)
+                OnboardingController.shared.show(self, reviewShortcut: name == "shortcut" || name == "welcome")
                 return
             }
         case "config":

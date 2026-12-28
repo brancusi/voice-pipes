@@ -1,5 +1,10 @@
 Voice Pipes (formerly Voice Tools): a menu bar app that runs tracks, hotkey-triggered pipelines for dictation and read-aloud.
 
+**1.26.0**
+- **Choose your dictation shortcut during setup.** Keep Option–Space, or click **Change…** and press the keys you prefer. If you already have a shortcut, setup shows it.
+- **See when practice worked.** Dictate a sentence in the welcome window. Once your words appear, a checkmark confirms you’re ready to use Voice Pipes.
+- **Paste into newly opened editors.** Some Electron apps take a moment to make the text field available. Voice Pipes starts looking for it while you speak and keeps your text on the clipboard if the destination is lost.
+
 **1.25.0**
 - **Start dictating with two permissions.** Open Voice Pipes from Applications, allow the microphone and switch on Accessibility. A small window gives you the app icon to drag into the list. Try holding Option–Space right there, or go straight to your own app.
 - **Get started with Claude Code or Codex.** Ask your agent to install Voice Pipes using `https://voicepipes.app/install.md`. The installer checks the signed app, sets up `vp` and the skill, and opens any missing steps. `vp setup --check` reports what still needs attention.

@@ -37,7 +37,7 @@ const TS = {
         <nav class="actions" aria-label="On this page">
           <a class="btn btn-p" href={DOWNLOAD_URL}>Download for Mac</a>
           <a class="btn btn-s" href="#install">Install with an agent</a>
-          <a class="nav-a" href="#permissions">Permissions</a>
+          <a class="nav-a" href="#permissions">First launch</a>
           <a class="nav-a" href="#what-needs-a-key">Optional keys</a>
         </nav>
       </div>
@@ -47,9 +47,9 @@ const TS = {
       <div class="wrap split">
         <div class="stack">
           <span class="eyebrow c-purple">Welcome to Voice Pipes</span>
-          <h2 class="display h2">two permissions</h2>
+          <h2 class="display h2">first launch</h2>
           <p class="lede">
-            Only you can give Voice Pipes access. Keep the welcome window open. It updates as you go.
+            Allow two permissions and choose your shortcut. Keep the welcome window open. It updates as you go.
           </p>
           <figure class="guide__figure">
             <img src="/images/accessibility.png" width="748" height="300"
@@ -64,18 +64,19 @@ const TS = {
             <li>Click <strong>Open Accessibility</strong>. Turn on <strong>Voice Pipes</strong> so it can paste at your cursor and read selections.
               If it’s missing, drag the app icon from the small helper into the list, or click <strong>+</strong> and choose Voice Pipes in Applications.
               Authenticate with macOS if asked.</li>
+            <li>Choose your <strong>Fast dictation</strong> shortcut. Keep <strong>Option–Space</strong> or
+              click <strong>Change…</strong> and press the keys you want. Click <strong>Continue</strong>.</li>
           </ol>
           <p class="small">
-            When the model is ready, click in a text field. Hold <span class="key">⌥ Space</span>, say a sentence and release.
-            Your words appear there. The welcome window has a practice field, too.
+            Try the shortcut shown above the practice box. By default, hold <span class="key">⌥ Space</span>,
+            say a sentence and release. When your words appear, you’ll see <strong>Dictation worked.</strong> Choose <strong>Done</strong> to finish or skip practice.
           </p>
           <p class="small">
             The Mac’s input stays ready with a half-second buffer in memory, except on Bluetooth.
             To release the mic between takes, click the mic beside <strong>Tracks</strong> and choose <a href="/docs/menu-bar">Keep microphone ready → Off</a>.
           </p>
           <p class="small">
-            Closed the window? Choose <strong>Setup → Run setup again…</strong> or run <code>vp setup</code>.
-            <a href="/docs/install#check-that-it-works">Troubleshoot setup →</a>
+            Closed the window? Choose <strong>Setup → Run setup again…</strong> or run <code>vp setup</code>. <a href="/docs/install#check-that-it-works">Troubleshoot setup →</a>
           </p>
         </div>
       </div>

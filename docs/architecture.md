@@ -147,6 +147,8 @@ One-time migrations run at load, each guarded by a `UserDefaults` flag:
   are released, using the key code that types `v`/`c` in the current layout. They require Accessibility; without
   it, paste throws a visible error and leaves the text on the clipboard.
 - A dictation with a Paste block remembers the front app and asks for its focused field asynchronously.
+  A missing response gets a short retry. Editors supporting `AXManualAccessibility` get up to three seconds
+  to expose their field while the user speaks. A known button, password field or disabled control stops immediately.
   Before posting to that app, check the destination again. When the app or known field has changed, keep the
   result on the clipboard. An editor with no Accessibility information can still receive ⌘V. Each paste has its
   own `PasteReceipt`. Confirm it in the background only if the caret moved as expected and the inserted range
@@ -169,7 +171,9 @@ is open. A permission fix never clears an existing grant.
 `vp setup` starts the installed copy. `vp setup --check` sends the same request without launching or focusing
 the app. `DictationSetup` selects a local microphone → Parakeet → zero or more Fix words → Paste track.
 It checks the actual registered trigger, input resolution, config errors and model state. No cloud keys or
-speech models gate the optional practice field. `ready` describes readiness, not a completed recording.
+speech models gate the optional practice field. Fresh installs remember `choose_shortcut` across restarts
+until the person confirms the binding. Existing installs can revisit it through **Run setup again…**.
+The optional practice check matches a completed local run with the text inserted in the welcome window.
 
 ## Installation and skills
 

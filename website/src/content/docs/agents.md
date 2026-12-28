@@ -2,7 +2,7 @@
 title: "Agents"
 headline: "vp for agents"
 nav: "Agents"
-description: "The Voice Pipes agent skill for Claude Code, Codex and other agents: what it teaches, what agents read aloud to you unasked, building tracks from plain language, the optional Claude Code session hook, and patterns. Matches Voice Pipes 1.25.0."
+description: "The Voice Pipes agent skill for Claude Code, Codex and other agents: what it teaches, what agents read aloud to you unasked, building tracks from plain language, the optional Claude Code session hook, and patterns. Matches Voice Pipes 1.26.0."
 order: 6
 ---
 
@@ -19,12 +19,15 @@ The [agent guide](/install.md) gives it a single installer, a way to find the co
 readiness check. If the agent only has a cloud environment, [use Finder](/setup).
 
 The agent runs `vp setup --json` for an existing app and reads `next`. You grant **Microphone** and
-**Accessibility**. It checks `vp setup --check --json` without raising the window again. `ready: true`
+**Accessibility**. When `state` is `choose_shortcut`, keep the shortcut shown or click **Change…** and
+press a new one, then click **Continue**. The agent checks `vp setup --check --json` without raising the
+window again. `ready: true`
 means a local dictation shortcut can run. A missing API key or a voice still loading is fine.
 If `input_available` is false, connect a mic. The [full list of states](/docs/cli#vp-setup) covers repairs.
 
 Installation is complete without a recording, a spoken message, a session hook or any cloud credentials.
-To try it, hold **Option–Space**, say a sentence and release. You can skip the practice field.
+To try it, follow the shortcut above the practice box. The default is to hold **Option–Space** while speaking.
+The guide confirms **Dictation worked.** when the sentence appears. You can also skip practice.
 
 ## Install the skill
 

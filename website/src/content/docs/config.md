@@ -2,7 +2,7 @@
 title: "config.toml"
 headline: "the config file"
 nav: "Config file"
-description: "Tracks, hotkeys and settings live in ~/.config/voice-pipes/config.toml, the vocabulary in vocabulary.toml. The format, every block including Branch, the microphone, archive, reading and agent settings, checking and reloading, backups and secrets. Matches Voice Pipes 1.25.0."
+description: "Tracks, hotkeys and settings live in ~/.config/voice-pipes/config.toml, the vocabulary in vocabulary.toml. The format, every block including Branch, the microphone, archive, reading and agent settings, checking and reloading, backups and secrets. Matches Voice Pipes 1.26.0."
 order: 4
 ---
 
@@ -15,7 +15,7 @@ Everything you build in Voice Pipes is in two plain-text files you can edit, ver
 | `config.schema.json`, `vocabulary.schema.json` | Editors such as VS Code with Even Better TOML can check the files as you type. The schema includes `[settings.agents]` and the reading keys and global shortcuts. Run `vp config check` for the app’s own validation. |
 | `backups/` | Earlier versions of both files |
 
-This page matches Voice Pipes **1.25.0**. `config.toml` is the app's setup, one to one: every track, block, branch
+This page matches Voice Pipes **1.26.0**. `config.toml` is the app's setup, one to one: every track, block, branch
 and hotkey the app's window shows is in it, with the [settings](#settings). Keys and secrets never are.
 
 The path is always `~/.config/voice-pipes`, whatever `XDG_CONFIG_HOME` says: the app is started by launchd, which

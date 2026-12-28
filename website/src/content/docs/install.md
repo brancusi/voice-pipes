@@ -88,7 +88,7 @@ Exit codes are `0` for success, `1` for failure and `2` for bad usage. Read any 
 No administrator password or shell changes are needed for the command-line tools. If a different tool owns
 either name, the existing files stay in place. Use the full command below or choose a free `--bin-dir`.
 
-## The first launch: two permissions only you can grant
+## The first launch
 
 In **Welcome to Voice Pipes**:
 
@@ -98,6 +98,8 @@ In **Welcome to Voice Pipes**:
 2. Click **Open Accessibility**. Switch on **Voice Pipes** so it can paste and read selections.
    If it’s missing, drag the icon from the small helper into the list. You can also click **+** and choose
    Voice Pipes in Applications. See [Apple’s Accessibility guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac).
+3. Choose your **Fast dictation** shortcut. Keep **Option–Space** with **Press & hold** or click **Change…**
+   and press a new combination. If you already have a shortcut, the guide shows it. Click **Continue**.
 
 The [walkthrough](/setup#permissions) shows the helper. Setup updates automatically. The local models download
 in the background. Dictation needs Parakeet, and can start while the Pocket voice is still loading.
@@ -132,8 +134,9 @@ vp setup --check --json
 ```
 
 `ready: true` means local dictation has a mic, both permissions, a usable shortcut and a loaded model.
-Hold **Option–Space** in the practice box or anywhere you type. Say a sentence and release to paste.
-Use the shortcut in `next` if you’ve customized it.
+Try the shortcut shown above the practice box or in `next`. By default, hold **Option–Space**, say a sentence
+and release. When your sentence appears, the guide confirms **Dictation worked.** Click **Done** to finish
+or skip practice.
 
 - **App closed** — run `vp setup`. **Setup → Run setup again…** also opens the guide.
 - **No input** — connect a mic, choose it under System Settings → Sound → Input and check `vp inputs`.

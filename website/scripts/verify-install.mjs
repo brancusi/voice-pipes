@@ -16,6 +16,14 @@ assert.match(guide, /^# Install Voice Pipes/);
 assert.match(guide, /https:\/\/voicepipes\.app\/install\.sh/);
 assert.match(guide, /vp setup --check --json/);
 assert.match(guide, /ready: false/);
+assert.match(guide, /choose_shortcut/);
+for (const file of ['setup.html', 'docs/install.html', 'install.md']) {
+  const text = read(file);
+  assert.match(text, /Option–Space/);
+  assert.match(text, /Change…/);
+  assert.match(text, /Continue/);
+  assert.match(text, /Dictation worked\./);
+}
 assert.match(read('_headers'), /^\/install\.md\n +Content-Type: text\/markdown/m);
 assert.doesNotMatch(redirects, /^\/install\.md\s/m);
 assert.match(redirects, /^\/install\.sh https:\/\/github\.com\/brancusi\/voice-tools-releases\/releases\/latest\/download\/install\.sh 302$/m);

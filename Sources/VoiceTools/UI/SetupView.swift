@@ -30,7 +30,7 @@ struct SetupView: View {
         }
         .background(Palette.bg100)
         .toolbar {
-            ToolbarItem { Button("Run setup again…") { OnboardingController.shared.show(app) } }
+            ToolbarItem { Button("Run setup again…") { OnboardingController.shared.show(app, reviewShortcut: true) } }
             ToolbarItem {
                 CopyButton(help: "Copy Mac and app details, setup checks, tracks and shortcuts", copy: app.copyReport) { result in
                     // Keep Run setup again in place while the confirmation is visible.

@@ -7,6 +7,7 @@ import Foundation
 struct DictationSetup {
     enum State: String {
         case microphone, restricted, accessibility, config, track, shortcut
+        case chooseShortcut = "choose_shortcut"
         case noInput = "no_input", loading, failed, ready
     }
 
@@ -17,6 +18,7 @@ struct DictationSetup {
     let trigger: Trigger?
     let hasInput: Bool
     let configValid: Bool
+    var choosingShortcut = false
 
     /// Never invite a test that would run a cloud, HTTP, clipboard or voiceover track on a customized Mac.
     static func isLocalDictation(_ track: Track) -> Bool {
@@ -49,6 +51,7 @@ struct DictationSetup {
         if !configValid { return .config }
         if track == nil { return .track }
         if trigger == nil { return .shortcut }
+        if choosingShortcut { return .chooseShortcut }
         if !hasInput { return .noInput }
         switch model {
         case .ready: return .ready
@@ -79,7 +82,9 @@ struct DictationSetup {
             return "Open Accessibility and switch on Voice Pipes. If missing, drag the app icon into the list."
         case .config: return "Check config.toml with vp config check. The last working tracks are still in use."
         case .track: return "No enabled local dictation track. Check your tracks in the main window."
-        case .shortcut: return "Finish editing shortcuts or choose a free trigger for local dictation."
+        case .shortcut: return "Click Change and choose an available shortcut for local dictation."
+        case .chooseShortcut:
+            return "Keep \(trigger?.combo.spokenName ?? "your shortcut") or click Change, then click Continue."
         case .noInput: return "Connect a microphone or select an input in System Settings → Sound."
         case .loading: return "Leave Voice Pipes running while the local transcription model loads."
         case .failed: return "Check your connection and click Retry to load the transcription model."
@@ -115,6 +120,7 @@ extension AppState {
         return DictationSetup(mic: mic, trusted: trusted, model: parakeetState, track: track,
                               trigger: hotkeysSuspended ? nil : trigger,
                               hasInput: InputDevices.shared.resolved(input) != nil,
-                              configValid: !store.issues.contains { $0.severity == .error })
+                              configValid: !store.issues.contains { $0.severity == .error },
+                              choosingShortcut: choosingShortcut)
     }
 }

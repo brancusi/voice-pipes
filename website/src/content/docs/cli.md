@@ -1,7 +1,7 @@
 ---
 title: "The vp command"
 nav: "CLI reference"
-description: "Every vp command with its options, inputs, outputs and errors, how vp talks to the app, and TOON and JSON output. Matches Voice Pipes 1.25.0."
+description: "Every vp command with its options, inputs, outputs and errors, how vp talks to the app, and TOON and JSON output. Matches Voice Pipes 1.26.0."
 order: 3
 ---
 
@@ -9,7 +9,7 @@ order: 3
 manage the config, vocabulary, keys and history. It is built to be driven by agents as well as people: compact
 output, next-step hints, errors on stdout, and no prompts. Not installed yet? See [Install](/docs/install).
 
-This page matches Voice Pipes **1.25.0**. On your Mac, `vp help` lists the commands and `vp <command> --help` shows
+This page matches Voice Pipes **1.26.0**. On your Mac, `vp help` lists the commands and `vp <command> --help` shows
 one command's usage and flags.
 
 ## At a glance
@@ -91,7 +91,7 @@ vp --version
 ```
 
 ```text
-version: 1.25.0
+version: 1.26.0
 ```
 
 ## Errors and exit codes
@@ -186,7 +186,7 @@ To check again without opening a window, run
 vp setup --check --json
 ```
 
-`vp setup` starts Voice Pipes and opens the permission guide if a step is missing. A stalled setup query returns `setup_timeout` after ten seconds without a response. `--check` only reads
+`vp setup` starts Voice Pipes and opens the welcome window if a step is missing. A stalled setup query returns `setup_timeout` after ten seconds without a response. `--check` only reads
 the running app. It leaves focus alone and returns `app_not_running` if the app is closed. Neither records.
 `vp open setup` opens the main settings page instead.
 
@@ -204,6 +204,7 @@ Cloud keys and speech models are optional.
 | `config` | Run `vp config check` before editing |
 | `track` | Check `vp tracks` for an enabled local dictation track |
 | `shortcut` | Finish editing shortcuts or choose an available trigger |
+| `choose_shortcut` | Keep the displayed shortcut or click **Change…** and press new keys, then click **Continue** |
 | `no_input` | Connect or select an input. Check `vp inputs`. |
 | `loading` | Leave the app running. Check again quietly after a few seconds. |
 | `failed` | Check network access and choose **Retry** |
@@ -741,13 +742,14 @@ open block and the focused field. No screen recording or Accessibility access is
 | `history` | `--track <id>`, `--search <text>`, `--run <n>` (n from `vp history`) |
 | `vocabulary` | `--word <word>`, `--add` |
 | `setup` | `--section checks\|connections\|cli\|models\|microphone\|archive\|appearance\|reading\|updates\|uninstall`, `--field <name>` (such as `openrouter-key`) |
-| `onboarding` | `--step welcome\|permissions\|models\|keys\|agents\|try` |
+| `onboarding` | `--step welcome\|permissions\|shortcut\|models\|keys\|agents\|try` |
 | `reading` | The HUD's follow-along card: it shows with the current reading, or the next one, and stays open for later readings until closed |
 | `menu` | The [menu bar panel](/docs/menu-bar) with input, tracks, recent results and the link to the main window |
 | `about` | Version, shortcuts, release notes and updates |
 | `config` | Opens config.toml in your editor |
 
-The welcome window follows live readiness. `welcome`, `permissions` and `try` open that guide.
+The welcome window follows live readiness. `permissions` and `try` open the current step.
+Use `vp open onboarding --step shortcut` or `--step welcome` to review the shortcut after permissions.
 The older `models`, `keys` and `agents` step names go to the On this Mac, Connections and Command line and agents
 sections of Setup.
 

@@ -23,16 +23,18 @@ drag **Voice Pipes** to **Applications** and open it from there.
 curl -fsSL https://voicepipes.app/install.sh | /bin/bash
 ```
 
-### Two permissions
+### First launch
 
 1. Choose **Set up microphone** and click **Allow**. The system input stays ready with a half-second buffer
    in memory. Bluetooth mics open on demand. Choose **Keep microphone ready → Off** to release the mic between takes.
 2. Choose **Open Accessibility**. Turn on **Voice Pipes** so it can paste and read selections. If it’s missing,
    drag the helper’s icon into the list or click **+** and select Voice Pipes in Applications.
+3. Keep **Option–Space** for Fast dictation or click **Change…** and press your preferred shortcut.
+   Choose **Continue**.
 
 The first launch downloads about 1 GB for Parakeet and Pocket TTS in the background.
-Once **Ready to dictate** appears you can try the practice
-box or close the window. Check with `vp setup --check --json`. See the [illustrated walkthrough](https://voicepipes.app/setup)
+Try your shortcut in the practice box. When your sentence appears, the guide confirms **Dictation worked.**
+Choose **Done** to finish or skip practice. Check with `vp setup --check --json`. See the [illustrated walkthrough](https://voicepipes.app/setup)
 and [install options](docs/user-guide.md#install-from-a-terminal).
 
 A track is a shortcut and a series of steps. Start with local dictation or speech, change individual blocks,

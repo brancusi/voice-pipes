@@ -44,6 +44,10 @@ Use `"$HOME/Applications/Voice Pipes.app/Contents/MacOS/VoiceTools"` if installe
   They must allow Microphone and switch on Voice Pipes in Privacy & Security → Accessibility.
   If missing, they can drag the icon from the helper into the list or click + and choose Voice Pipes in Applications.
   Never grant, reset or automate permissions. For `restricted`, explain the restriction.
+- For `choose_shortcut`, ask the user to keep the displayed shortcut or click **Change…** and press
+  their preferred keys, then click **Continue**. Fast dictation defaults to holding Option–Space.
+  For `shortcut`, ask them to finish editing or choose an available shortcut. Leave the choice to them.
+  Recheck with `vp setup --check --json`.
 - While `loading`, leave the app open. Poll quietly every few seconds for up to two minutes.
   If still pending, report what's left and how to resume. Recheck when the user returns.
 - If `input_available` is false, the Mac has no usable mic for this track. Connect one or select
@@ -51,7 +55,7 @@ Use `"$HOME/Applications/Voice Pipes.app/Contents/MacOS/VoiceTools"` if installe
 - For other blockers, follow `next`. Do not change tracks, credentials or settings without approval.
   If the app was closed, use `vp setup --json` to reopen. A local voice still loading does not block dictation.
 - Only report dictation ready when `ready` is true. Relay the actual shortcut in `next`.
-  On a fresh Mac, hold Option–Space, speak, then release. Practice is optional.
+  Practice is optional. The welcome window shows **Dictation worked.** when their sentence arrives.
 
 On a pinned release before 1.25, `setup` may be unavailable. Use `vp status --json` and
 `vp open onboarding --step permissions`. Report only what you can verify. Do not loop through reinstallations.

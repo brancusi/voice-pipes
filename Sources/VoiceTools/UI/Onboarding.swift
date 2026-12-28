@@ -5,10 +5,17 @@ import SwiftUI
 
 enum Onboarding {
     static let doneKey = "onboarding.done.v1"
+    // Set only by a fresh launch. An existing setup never needs to reconfirm a saved shortcut.
+    static let shortcutKey = "onboarding.shortcutPending.v1"
+    static var shortcutPending: Bool {
+        get { UserDefaults.standard.bool(forKey: shortcutKey) }
+        set { UserDefaults.standard.set(newValue, forKey: shortcutKey) }
+    }
 
     static func shouldShow(freshInstall: Bool) -> Bool {
-        freshInstall || (!UserDefaults.standard.bool(forKey: doneKey) &&
-            (!AXIsProcessTrusted() || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized))
+        if freshInstall { return true }
+        guard !UserDefaults.standard.bool(forKey: doneKey) else { return false }
+        return shortcutPending || !AXIsProcessTrusted() || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized
     }
 
     static func markDone() { UserDefaults.standard.set(true, forKey: doneKey) }
@@ -29,9 +36,12 @@ final class OnboardingController: NSObject, NSWindowDelegate {
     static let shared = OnboardingController()
     static let title = "Welcome to Voice Pipes"
     private var window: NSWindow?
+    private weak var owner: AppState?
 
-    func show(_ app: AppState) {
+    func show(_ app: AppState, reviewShortcut: Bool = false) {
+        if reviewShortcut { app.choosingShortcut = true }
         if window == nil {
+            owner = app
             let hosting = NSHostingView(rootView: OnboardingView(app: app) { [weak self] in self?.close() })
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
                                   styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -50,6 +60,11 @@ final class OnboardingController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         PermissionHelper.shared.hide()
+        // Closing an AppKit window doesn't always trigger SwiftUI's onDisappear.
+        // Only a first-run choice should keep blocking readiness after the window closes.
+        owner?.choosingShortcut = Onboarding.shortcutPending
+        owner = nil
+        UINav.shared.currentOnboardingStep = nil
         window = nil
         WindowBehavior.closed()
     }
@@ -65,8 +80,7 @@ final class OnboardingController: NSObject, NSWindowDelegate {
     }
 }
 
-/// One window. Permissions are the only decisions. Never prompt on a timer or require
-/// a practice recording, account, model choice or command-line install to finish.
+/// The app, Finder install and terminal installer all use this window. Practice is optional.
 struct OnboardingView: View {
     let app: AppState
     let finish: () -> Void
@@ -78,16 +92,20 @@ struct OnboardingView: View {
 
     var body: some View {
         let setup = app.dictationSetup(mic: mic, trusted: trusted)
-        SetupGuide(setup: setup, readiness: app.store.microphone, download: ModelDownloads.shared.status[.parakeet],
+        SetupGuide(app: app, setup: setup, readiness: app.store.microphone, download: ModelDownloads.shared.status[.parakeet],
                    requesting: requesting, settingsError: settingsError, action: perform)
             .onReceive(tick) { _ in refresh() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
             .onAppear(perform: refresh)
             .onChange(of: setup.state, initial: true) { _, state in
                 if state == .ready { Onboarding.markDone() }
-                UINav.shared.currentOnboardingStep = state == .ready ? "try" : "permissions"
+                if state == .shortcut && !app.hotkeysSuspended { app.choosingShortcut = true }
+                UINav.shared.currentOnboardingStep = switch state {
+                case .ready: "try"
+                case .chooseShortcut, .shortcut: "shortcut"
+                default: "permissions"
+                }
             }
-            .onDisappear { UINav.shared.currentOnboardingStep = nil }
     }
 
     private func perform(_ action: SetupGuide.Action) {
@@ -104,9 +122,14 @@ struct OnboardingView: View {
         case .microphone: openSettings(.microphone)
         case .accessibility: openSettings(.accessibility)
         case .retry: Task { await app.prepareParakeet() }
+        case .reviewShortcut: app.choosingShortcut = true
+        case .confirmShortcut:
+            guard app.dictationSetup().state == .chooseShortcut else { return }
+            Onboarding.shortcutPending = false
+            app.choosingShortcut = false
         case .settings:
             let setup = app.dictationSetup()
-            if setup.state == .shortcut, let track = setup.track {
+            if setup.state == .shortcut || setup.state == .chooseShortcut, let track = setup.track {
                 app.mainSection = .track(track.id)
                 UINav.shared.editor = .init(track: track.id, section: "triggers")
             } else if setup.state == .track {
@@ -156,18 +179,36 @@ struct OnboardingView: View {
 }
 
 struct SetupGuide: View {
-    enum Action { case microphone, accessibility, retry, settings, dismiss }
+    enum Action { case microphone, accessibility, retry, reviewShortcut, confirmShortcut, settings, dismiss }
 
+    let app: AppState
     let setup: DictationSetup
     let readiness: MicReadiness
     var download: ModelDownloads.Status?
     var requesting = false
     var settingsError: String?
     let action: (Action) -> Void
-    @State private var practice = ""
+    @State private var practice = SetupPractice()
     @FocusState private var focused: Bool
 
     private var ready: Bool { setup.state == .ready }
+    private var choosing: Bool { setup.state == .chooseShortcut || setup.state == .shortcut }
+
+    private var heading: String {
+        if choosing { return "Choose your shortcut" }
+        if ready { return practice.succeeded ? "Dictation worked." : "Ready to dictate" }
+        return setup.permissionsGranted ? "Permissions granted" : "Dictate on this Mac"
+    }
+
+    private var detail: String {
+        if choosing { return "Use this shortcut for \(setup.track?.name ?? "local dictation") in any app where you type." }
+        if ready {
+            return practice.succeeded ? "You’re ready to use Voice Pipes. Try your shortcut in any text field."
+                : "Try your shortcut in the box below, or choose Done to skip practice."
+        }
+        return setup.permissionsGranted ? "Your voice stays on this Mac with local dictation."
+             : "Two permissions let you speak and paste. No account or API key needed."
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -186,19 +227,26 @@ struct SetupGuide: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(ready ? "Ready to dictate" : setup.permissionsGranted ? "Permissions granted" : "Dictate on this Mac")
-                        .font(VPFont.display).accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 10) {
+                        if ready && practice.succeeded {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green).accessibilityHidden(true)
+                        }
+                        Text(heading)
+                    }
+                    .font(VPFont.display).accessibilityAddTraits(.isHeader)
                     if !setup.hasInput && !setup.permissionsGranted {
                         Text("No mic detected. Connect one now or finish permissions first.")
                             .font(VPFont.body).foregroundStyle(Palette.orange)
                     } else {
-                        Text(ready ? "Try it here or anywhere you type. You can close this window now."
-                             : setup.permissionsGranted ? "Your voice stays on this Mac with local dictation."
-                             : "Two permissions let you speak and paste. No account or API key needed.")
+                        Text(detail)
                             .font(VPFont.body).foregroundStyle(Palette.fgMuted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if ready, let trigger = setup.trigger {
+                if choosing, let track = setup.track {
+                    HotkeyPicker(app: app, trackID: track.id, triggerID: setup.trigger?.id)
+                        .id(track.id)
+                        .padding(18).vpCard()
+                } else if ready, let trigger = setup.trigger {
                     practiceBox(trigger)
                 } else {
                     permissions
@@ -213,16 +261,25 @@ struct SetupGuide: View {
                         .renderingMode(.template).foregroundStyle(Palette.fgMuted).accessibilityHidden(true)
                     Text("Find Voice Pipes in your menu bar.").font(VPFont.caption).foregroundStyle(Palette.fgMuted)
                     Spacer()
-                    Button("Setup…") { action(.settings) }.buttonStyle(.vpGhost)
-                    Button(ready ? "Done" : setup.permissionsGranted ? "Close" : "Not now") { action(.dismiss) }
-                        .buttonStyle(ready ? .vpPrimary : .vpSecondary)
-                        .keyboardShortcut(.cancelAction)
+                    if choosing {
+                        Button("Continue") { action(.confirmShortcut) }
+                            .buttonStyle(.vpPrimary).keyboardShortcut(.defaultAction)
+                            .disabled(setup.state != .chooseShortcut || app.hotkeysSuspended)
+                    } else {
+                        Button("Setup…") { action(.settings) }.buttonStyle(.vpGhost)
+                        Button(ready ? "Done" : setup.permissionsGranted ? "Close" : "Not now") { action(.dismiss) }
+                            .buttonStyle(ready ? .vpPrimary : .vpSecondary)
+                            .keyboardShortcut(.cancelAction)
+                    }
                 }
             }
             .padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 20)
         }
         .frame(width: 656, height: 538)
         .background(Palette.bg100).vpWindow()
+        .onChange(of: ready) { _, ready in
+            if !ready { practice = SetupPractice() }
+        }
     }
 
     private var microphoneDetail: String {
@@ -283,14 +340,13 @@ struct SetupGuide: View {
     private var reviewTitle: String {
         switch setup.state {
         case .noInput: "Choose input…"
-        case .shortcut: "Edit shortcut…"
         case .track: "View tracks"
         default: "View checks"
         }
     }
 
     @ViewBuilder private var model: some View {
-        if [.noInput, .config, .track, .shortcut].contains(setup.state) {
+        if [.noInput, .config, .track].contains(setup.state) {
             HStack {
                 Text(setup.next).font(VPFont.body).foregroundStyle(Palette.orange)
                 Spacer()
@@ -323,7 +379,7 @@ struct SetupGuide: View {
                 Keycap(combo: trigger.combo)
                 Text(setup.next).font(VPFont.bodyStrong).fixedSize(horizontal: false, vertical: true)
             }
-            TextField("Your words will appear here", text: $practice, axis: .vertical)
+            TextField("Your words will appear here", text: $practice.text, axis: .vertical)
                 .textFieldStyle(.plain).font(.system(size: 15, design: .monospaced))
                 .lineLimit(3...5).focused($focused)
                 .padding(14).frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
@@ -331,10 +387,51 @@ struct SetupGuide: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? Palette.pink : Palette.line))
                 .contentShape(Rectangle()).onTapGesture { focused = true }
                 .onAppear { focused = true }
-            Label("Dictation is saved in History on this Mac.", systemImage: "lock.fill")
-                .font(VPFont.caption).foregroundStyle(Palette.fgMuted)
+                .onChange(of: app.run?.phase) { _, _ in
+                    practice.update(run: app.run, trackID: setup.track?.id, focused: focused)
+                }
+                .onChange(of: practice.text) { _, _ in
+                    practice.update(run: app.run, trackID: setup.track?.id, focused: focused)
+                }
+            HStack {
+                Label("Saved in History on this Mac.", systemImage: "lock.fill")
+                    .font(VPFont.caption).foregroundStyle(Palette.fgMuted)
+                Spacer()
+                Button("Change shortcut…") { action(.reviewShortcut) }.buttonStyle(.vpGhost)
+            }
         }
         .padding(18).vpCard()
+    }
+}
+
+/// Match the completed microphone run with the text that actually arrived in this field.
+/// The UI can receive the paste either before or after the pipeline finishes.
+struct SetupPractice {
+    var text = ""
+    private(set) var succeeded = false
+    private var attempt: (id: UUID, before: String)?
+
+    @MainActor mutating func update(run: ActiveRun?, trackID: Track.ID?, focused: Bool) {
+        guard let run else { attempt = nil; return }
+        switch run.phase {
+        case .recording:
+            succeeded = false
+            attempt = focused && run.trackID == trackID && run.pasteTarget?.pid == ProcessInfo.processInfo.processIdentifier
+                ? (run.id, text) : nil
+        case .failed:
+            succeeded = false
+            attempt = nil
+        case .done:
+            guard let attempt, attempt.id == run.id, run.trackID == trackID,
+                  run.problem == nil, let receipt = run.pasteReceipt,
+                  !receipt.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            if case .copied = receipt.state { return }
+            // The previous sentence may already be in the box when the user tries again.
+            guard text.ranges(of: receipt.text).count > attempt.before.ranges(of: receipt.text).count else { return }
+            succeeded = true
+            self.attempt = nil
+        default: break
+        }
     }
 }
 

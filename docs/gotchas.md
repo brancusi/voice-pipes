@@ -52,6 +52,11 @@ error; (2) events from a `combinedSessionState` source pick up physically held k
 released; post from a `.privateState` source; find the key code for `v`/`c` in the current layout (not 9/8,
 which are QWERTY positions).
 
+**The first paste in Electron.** A focused editable field can initially return `kAXErrorNoValue`.
+If the app supports `AXManualAccessibility`, request it once when the dictation starts. Electron 44
+waits about two seconds and another request restarts that timer. Retry only the focus lookup,
+off the main thread. Keep the clipboard fallback if the editor never appears or the window changes.
+
 **Focus moved during dictation.** Posting a keyboard event gives no receipt. A clipboard change only tells us
 who wrote to the pasteboard. Compare the app and known focused field before dispatch, and copy automatically
 when the destination is gone. After dispatch, check only the expected inserted range (up to 4,096 UTF-16 units)

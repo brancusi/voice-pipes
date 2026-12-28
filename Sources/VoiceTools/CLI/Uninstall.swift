@@ -27,7 +27,7 @@ enum Uninstaller {
 
     /// Defaults that are setup state rather than your settings; the rest (migrations already run on the kept data,
     /// the names of your secrets, appearance) stay with what's kept.
-    static let setupDefaults = ["onboarding.done.v1", "SUHasLaunchedBefore", "SULastCheckTime",
+    static let setupDefaults = [Onboarding.doneKey, Onboarding.shortcutKey, "SUHasLaunchedBefore", "SULastCheckTime",
                                 "SUUpdateGroupIdentifier", "SUSkippedVersion", "NSNavPanelExpandedSizeForOpenMode",
                                 "NSOSPLastRootDirectory"]
 

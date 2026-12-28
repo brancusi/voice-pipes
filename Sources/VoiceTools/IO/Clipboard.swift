@@ -49,11 +49,14 @@ final class Clipboard {
             guard copy(text) else { throw PasteError.writeFailed }
             return PasteReceipt(text, .copied(reason))
         }
-        try Task.checkCancellation()
-        guard AXIsProcessTrusted() else {
-            guard copy(text) else { throw PasteError.writeFailed }
-            throw PasteError.notTrusted
+        func requireAccess() throws {
+            guard AXIsProcessTrusted() else {
+                guard copy(text) else { throw PasteError.writeFailed }
+                throw PasteError.notTrusted
+            }
         }
+        try Task.checkCancellation()
+        try requireAccess()
         // A focus-stealing shortcut may still be held. No need to wait for it just to copy.
         if let target, target.pid != PasteTarget.frontPID { return try fallback("Focus changed") }
         let released = await Keystroke.waitForModifiersReleased()
@@ -61,8 +64,11 @@ final class Clipboard {
         guard released else { return try fallback("Shortcut still held") }
         guard let pid = PasteTarget.frontPID, target == nil || target?.pid == pid else { return try fallback("Focus changed") }
         let initial = await target?.initial.value
-        let focus = await PasteFocus.read(pid)
         try Task.checkCancellation()
+        guard PasteTarget.frontPID == pid else { return try fallback("Focus changed") }
+        let focus = await PasteFocus.read(pid, prepareEditor: target == nil)
+        try Task.checkCancellation()
+        try requireAccess()
         guard focus.canPaste(from: initial) else { return try fallback("Text field unavailable") }
 
         // A second paste inside the restore window inherits the original clipboard, not the first transcript.
