@@ -58,10 +58,9 @@ struct AboutView: View {
 }
 
 /// The pixel sundown: sky bands, the sun behind a mesa, five organ pipes on their base pipe, and the Wrangler
-/// busking. `.about` is the full 76 × 30 scene; `.welcome` is the setup window's shorter 76 × 24 banner. Drawn from
-/// the app mockups' pixel layouts at 10×; whole pixels only.
+/// busking. Setup uses the same landscape at 4×, extending the sky left for the title.
 struct SundownScene: View {
-    enum Layout { case about, welcome }
+    enum Layout { case about, setup }
     var layout: Layout = .about
 
     static let scale: CGFloat = 10
@@ -82,38 +81,26 @@ struct SundownScene: View {
         (40, 24, 21, 1, 0xF0E4CC),
     ]
 
-    private static let welcome: [Px] = [
-        (0, 0, 76, 3, 0x2A2140), (0, 3, 76, 3, 0x43294A), (0, 6, 76, 3, 0x6B3A52), (0, 9, 76, 3, 0x9A4E55),
-        (0, 12, 76, 3, 0xC96A57), (0, 15, 76, 2, 0xE8915F), (0, 17, 76, 2, 0xF2B46A), (0, 19, 76, 5, 0x1F1A15),
-        (9, 1, 1, 1, 0xF0E4CC), (66, 2, 1, 1, 0xF0E4CC),
-        (58, 10, 4, 1, 0xF6D58A), (57, 11, 6, 4, 0xF6D58A), (58, 15, 4, 1, 0xF6D58A),
-        (52, 14, 14, 1, 0x2B1F24), (49, 15, 22, 4, 0x2B1F24),
-        (41, 9, 3, 11, 0x18140F), (45, 5, 3, 15, 0x18140F), (49, 3, 3, 17, 0x18140F), (53, 6, 3, 14, 0x18140F),
-        (57, 10, 3, 10, 0x18140F),
-        (42, 13, 1, 1, 0xC96A57), (46, 13, 1, 1, 0xC96A57), (50, 13, 1, 1, 0xC96A57), (54, 13, 1, 1, 0xC96A57),
-        (58, 13, 1, 1, 0xC96A57),
-        (40, 20, 21, 1, 0xF0E4CC),
-    ]
-
     var body: some View {
-        let s = Self.scale
-        let (art, rows, wranglerX, wranglerY): ([Px], Int, Int, Int) = layout == .about
-            ? (Self.about, 30, 18, 0) : (Self.welcome, 24, 20, -6)
+        let s: CGFloat = layout == .about ? Self.scale : 4
+        let extra = layout == .about ? 0 : 88
         Canvas(rendersAsynchronously: false) { context, _ in
-            for px in art {
-                context.fill(Path(CGRect(x: CGFloat(px.x) * s, y: CGFloat(px.y) * s, width: CGFloat(px.w) * s, height: CGFloat(px.h) * s)),
+            for px in Self.about {
+                let band = px.w == 76
+                context.fill(Path(CGRect(x: CGFloat(px.x + (band ? 0 : extra)) * s, y: CGFloat(px.y) * s,
+                                         width: CGFloat(px.w + (band ? extra : 0)) * s, height: CGFloat(px.h) * s)),
                              with: .color(Color(hex: px.color)))
             }
             // The Wrangler, busking.
-            for (y, row) in WranglerArt.rows(.busk).enumerated() where y + wranglerY >= 0 {
+            for (y, row) in WranglerArt.rows(.busk).enumerated() {
                 for (x, key) in row.enumerated() {
                     guard let hex = WranglerArt.palette[key] else { continue }
-                    context.fill(Path(CGRect(x: CGFloat(wranglerX + x) * s, y: CGFloat(wranglerY + y) * s, width: s, height: s)),
+                    context.fill(Path(CGRect(x: CGFloat(18 + extra + x) * s, y: CGFloat(y) * s, width: s, height: s)),
                                  with: .color(Color(hex: hex)))
                 }
             }
         }
-        .frame(width: Self.size.width, height: CGFloat(rows) * s)
+        .frame(width: CGFloat(76 + extra) * s, height: 30 * s)
         .accessibilityElement()
         .accessibilityLabel("The Wrangler busking beside the organ pipes at sundown")
     }

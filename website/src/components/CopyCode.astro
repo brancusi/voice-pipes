@@ -17,8 +17,10 @@
     if (pre.querySelector('code.language-text')) continue;
     const button = document.createElement('button');
     button.type = 'button';
+    button.setAttribute('aria-live', 'polite');
     button.className = 'code__copy';
-    button.textContent = 'Copy';
+    const label = pre.dataset.copy || 'Copy';
+    button.textContent = label;
     button.addEventListener('click', async () => {
       try {
         // The code alone: a prompt (aria-hidden, like the home page's `$ `) isn't part of the command.
@@ -27,9 +29,10 @@
         await navigator.clipboard.writeText(code.textContent!.trimEnd());
         button.textContent = 'Copied ✓';
       } catch {
+        if (pre.dataset.copy) getSelection()?.selectAllChildren(pre);
         button.textContent = 'Select and copy';
       }
-      setTimeout(() => (button.textContent = 'Copy'), 2000);
+      setTimeout(() => (button.textContent = label), 2000);
     });
     box.append(button);
   }

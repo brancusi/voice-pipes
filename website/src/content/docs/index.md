@@ -1,23 +1,28 @@
 ---
-title: "Developer docs"
+title: "Voice Pipes docs"
 nav: "Overview"
-description: "Install Voice Pipes from a terminal and drive it with vp, its command-line tool: run voice pipelines, speak, listen, transcribe, and edit the config, from a shell or an agent."
+description: "Install Voice Pipes on your Mac, check permissions and use local dictation with Claude Code or Codex. Guides to the menu bar, voice tracks, reading, config files and vp."
 order: 0
 ---
 
 Voice Pipes is a Mac menu bar app that runs **tracks**: hotkey-triggered pipelines of blocks that transcribe, fix
 your words, ask a model, branch on what the text is, paste, speak or call your own endpoint. These docs cover the
 [menu bar panel](/docs/menu-bar), installation, the `vp` command-line tool, config files, reading aloud and
-the skill for coding agents. They match Voice Pipes **1.24.0**.
+the skill for coding agents. They match Voice Pipes **1.25.0**.
 
-```sh
-curl -fsSL https://github.com/brancusi/voice-tools-releases/releases/latest/download/install.sh | bash
+## Get started
+
+[Drag Voice Pipes into Applications](/setup) or give a local agent the [plain-text install guide](/install.md):
+
+```
+Install Voice Pipes on this Mac using https://voicepipes.app/install.md and check dictation setup.
 ```
 
-That one line installs the app, links `vp` and installs the agent skill. Then:
+Allow Microphone and Accessibility. Hold **Option–Space** to speak, then release to paste.
+The two local starters work without keys. To check setup in Terminal:
 
 ```sh
-vp
+vp setup
 ```
 
 ## Pages
@@ -34,8 +39,7 @@ vp
 ## What vp needs
 
 - **The app.** `vp` is the Voice Pipes app's own binary, linked onto your `PATH`, so it needs the app installed
-  and is always the same version. Commands that read or edit files work while the app is closed; the rest start it
-  in the background.
+  and is always the same version. Commands that read or edit files work while the app is closed; see the [CLI reference](/docs/cli#how-vp-works-with-the-app) for commands that start it.
 - **A Mac** with Apple silicon and macOS 14 or later.
 - **Your permission** for the microphone and Accessibility, granted once in the app's first-run window. macOS
   doesn't let a script grant them.
@@ -43,5 +47,4 @@ vp
   run on your Mac with no account, once their models have downloaded. OpenRouter and TypeSafe (Jev) keys unlock
   the cloud blocks, including Jev's Route and Branch picks: [what needs a key](/setup#what-needs-a-key).
 
-New here as a user rather than a developer? The [home page](/) shows what tracks do, and [Setup](/setup) covers the
-keys.
+[Setup](/setup) shows the permission helper and how to add optional cloud connections.

@@ -2,35 +2,57 @@
 title: "Agents"
 headline: "vp for agents"
 nav: "Agents"
-description: "The Voice Pipes agent skill for Claude Code, Codex and other agents: what it teaches, what agents read aloud to you unasked, building tracks from plain language, the optional Claude Code session hook, and patterns. Matches Voice Pipes 1.24.0."
+description: "The Voice Pipes agent skill for Claude Code, Codex and other agents: what it teaches, what agents read aloud to you unasked, building tracks from plain language, the optional Claude Code session hook, and patterns. Matches Voice Pipes 1.25.0."
 order: 6
 ---
 
-`vp` is built so a coding agent can use it without help: compact TOON output (or `--json`), `help[]` lines with the
-next commands, errors on stdout with a code and a hint, exit codes, and no prompts. The agent skill teaches agents
-when and how to use it: to speak to you and ask you things, to read aloud what you want to hear, and to build or
-change your tracks from a plain-language request.
+## Install everything from an agent
+
+Open **Claude Code** or **OpenAI Codex** in a session that can run commands on your Mac and paste:
+
+```
+Install Voice Pipes on this Mac using https://voicepipes.app/install.md and check dictation setup.
+```
+
+You can also share [voicepipes.app](https://voicepipes.app) and ask the agent to install it.
+The [agent guide](/install.md) gives it a single installer, a way to find the command outside `PATH` and a
+readiness check. If the agent only has a cloud environment, [use Finder](/setup).
+
+The agent runs `vp setup --json` for an existing app and reads `next`. You grant **Microphone** and
+**Accessibility**. It checks `vp setup --check --json` without raising the window again. `ready: true`
+means a local dictation shortcut can run. A missing API key or a voice still loading is fine.
+If `input_available` is false, connect a mic. The [full list of states](/docs/cli#vp-setup) covers repairs.
+
+Installation is complete without a recording, a spoken message, a session hook or any cloud credentials.
+To try it, hold **Option–Space**, say a sentence and release. You can skip the practice field.
 
 ## Install the skill
 
-Installing the app is enough. Each time Voice Pipes starts, it writes the skill into every agent folder that exists
-(below) and rewrites copies that are out of date, so they match the installed `vp`; an agent you install later (a
-`~/.codex` that appeared, say) gets it at the next start. It creates no folders for agents you don't have. This runs
-only for a copy of the app in `/Applications` or `~/Applications`. The [one-line installer](/docs/install#the-one-line-installer)
-and **Install command-line tool** in the app install it too, and so does:
+The installer sets up the skill automatically. A Finder install refreshes it for agents already on your Mac,
+including any added since the previous launch. A manual install also works with the app closed:
 
 ```sh
+vp agents status --json
 vp agents install
+vp agents print
 ```
 
-| Agent | Skill file |
+| Agent | Personal skill file |
 | --- | --- |
-| Claude Code | `~/.claude/skills/voice-pipes/SKILL.md` |
-| Codex | `~/.codex/skills/voice-pipes/SKILL.md` |
-| Others that read `~/.agents` | `~/.agents/skills/voice-pipes/SKILL.md` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `~/.claude/skills/voice-pipes/SKILL.md` |
+| [OpenAI Codex](https://developers.openai.com/codex/skills) and agents using the shared directory | `~/.agents/skills/voice-pipes/SKILL.md` |
 
-`vp agents install` uses `~/.claude` if none of those folders exist. `vp agents` shows where the skill is installed.
-After `vp agents uninstall` the app leaves it out, until `vp agents install`. This page matches the skill in Voice Pipes 1.24.0.
+Codex also discovers the older `~/.codex/skills/voice-pipes/SKILL.md` path. Voice Pipes moves unmodified
+managed copies to the shared path to avoid duplicate entries. A personal legacy copy stays in place.
+
+`vp agents status` shows each path, whether a file exists and who manages it. `managed` copies follow the app.
+`linked` and `custom` copies stay untouched on install, update and removal. A broken link is still preserved.
+To compare your copy with the current guide, run `vp agents print`. Restart your agent session if it hasn’t
+discovered the skill yet. The app works even without a skill.
+
+`vp agents uninstall` removes managed copies and the Voice Pipes hook and disables automatic skill installation.
+`vp agents install` opts back in. The `--no-skill` installer option also pauses automatic installation.
+Automatic app maintenance runs from `/Applications` or `~/Applications`.
 
 The skill ends with the full block and settings reference, generated from the same source as the one at the end of
 config.toml, so the two always match.
@@ -48,9 +70,9 @@ and everything else in it is kept; a file that isn't a JSON object is left alone
 
 The hook runs `vp` by its full path. If you move the app, Voice Pipes repoints the hook, and any `vp` links to the
 old location, the next time it starts. A link in a folder it can't write to (usually `/usr/local/bin`) shows up in
-Setup → Checks as "vp points at a moved app", with **Fix…** to relink it (macOS asks for your password).
+Setup → Checks as "vp points at a moved app", with **Fix…** to retry once it is writable.
 
-`vp agents uninstall` removes the skill and the hook. The hook doesn't speak: it only prints that one line.
+`vp agents uninstall` removes managed copies and the hook. The hook doesn't speak: it only prints that one line.
 
 ## What the skill teaches
 
@@ -59,7 +81,7 @@ Setup → Checks as "vp points at a moved app", with **Fix…** to relink it (ma
 - **Talk to you.** `vp say "Tests passed; 3 files changed."` speaks and waits until it's done. Keep it short and
   plain: no markdown, code or URLs.
 - **Ask you.** `vp ask "Deploy to staging or production?"` speaks the question, records your reply until you stop
-  talking, and prints `answer:`. For a decision when you may not be at the screen.
+  talking, and prints `answer:`. Use it only when you want to answer by voice.
 - **Read you what you want to hear.** When you ask ("read this to me", "read me the summary"), and unasked as far as
   your read-aloud preference says. The agent writes a version for listening (plain spoken sentences and short
   paragraphs; no markdown, bullets, tables, code, file paths or URLs), runs `vp open reading` to show the
@@ -138,8 +160,8 @@ a cloud voice") and the skill walks the agent through it:
    and setting.
 4. `vp config check`, and fix what it reports.
 5. `vp open track <id>`, so you see each save flash in the editor.
-6. Try it with `vp run <id> --text "sample"`, then `vp history show 1` for each step, Jev's pick and the cost. A
-   track that pastes or speaks will do so; the skill asks agents to say so, or to test a copy without those blocks.
+6. Check all branches before testing. `vp run <id> --text "sample"` skips audio input, but paste, clipboard,
+   speech, HTTP and paid steps still run. Stop at `vp config check` unless you’ve agreed to those effects.
 7. Tell you, in a sentence or two, what it built and its hotkey.
 
 The skill also tells agents which block fits: [`branch`](/docs/config#branch-one-track-several-paths) when different
@@ -206,19 +228,8 @@ vp config check
 vp open track voice-note
 # 2. Add the remaining blocks; each save flashes in the open editor.
 vp config check
+# Only after approval to send this test to the notes endpoint
 vp run voice-note --text "remember to renew the cert"
 # 3. How it ran, step by step, with what it cost
 vp history show 1
 ```
-
-## Install everything from an agent
-
-An agent can install Voice Pipes on a Mac where it isn't installed, without prompts, with the terminal installer:
-
-```sh
-curl -fsSL https://github.com/brancusi/voice-tools-releases/releases/latest/download/install.sh | bash
-```
-
-The installer only installs a copy signed by Voice Pipes' developer and notarized by Apple. The person at the Mac
-still has to grant Microphone and Accessibility in the first-run window; `vp open onboarding --step permissions`
-brings that step forward, and `vp status` shows when both are granted. See [Install](/docs/install).

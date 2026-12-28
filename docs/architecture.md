@@ -16,6 +16,8 @@ Engine) and [Sparkle](https://sparkle-project.org) (self-updates).
 | | `Model/DictationArchive.swift` | `[settings.archive]`: appends each run to `<folder>/YYYY-MM-DD.md`. Catches up from `history.sqlite` by `seq` (cursor in `UserDefaults`, `archive.throughSeq`), so a folder that can't be written loses nothing; writes after each run and retries every minute. Files go in `YYYY/MM/`; `rebuild` (`vp history archive`) rewrites each day whole from History. |
 | | `Model/Vocabulary.swift` | `VocabularyEntry`, `VocabularyStore` (`vocabulary.toml`) and the compiled `FixWords` matcher. |
 | | `Model/KeyCombo.swift` | Hotkeys as Carbon key codes + modifiers; layout-aware key names; key code for a character. |
+| Setup | `App/DiskImageInstall.swift` | Offers a safe copy to Applications before starting services on a read-only disk image. |
+| | `App/DictationSetup.swift`, `UI/Onboarding.swift` | One readiness report for the welcome window, agent API and `vp setup`. The Accessibility helper provides a draggable bundle URL. |
 | Engine | `Pipeline/AppState.swift` | The runtime: hotkey registration, trigger semantics, mic capture, step execution, checks. |
 | Hotkeys | `Hotkeys/HotkeyManager.swift` | Carbon `RegisterEventHotKey` (press *and* release events, no Accessibility needed). |
 | Audio | `Audio/AudioRecorder.swift`, `Audio/HALInput.swift` | Input-only HAL unit on the mic → 16 kHz mono Float32; `AudioInputs` lists mics by name; one recorder per mic in use (`AppState.recorders`), each kept open between takes with a 0.5 s preroll (`MicReadiness`); `cut()` for back-to-back takes; WAV encoder. |
@@ -159,12 +161,29 @@ See [Gotchas](gotchas.md) for why each of these is the way it is.
 `Diagnostics.run` produces the Checks list on demand (panel open, Setup, key changes, model state changes):
 microphone and Accessibility status, Parakeet and on-device voice state, OpenRouter key validity (`/api/v1/key`),
 hotkeys taken by other apps, duplicate hotkeys, track validation errors, tracks without triggers. A permission
-**Fix** runs `tccutil reset <service> io.github.brancusi.voice-tools` (clearing stale entries from older builds),
-re-requests, opens the Settings pane, then polls for the grant.
+**Fix** opens the welcome window. Only a click requests microphone access. The Accessibility button opens
+the specific System Settings pane with a nonactivating floating panel. The panel offers a file URL drag,
+a Finder fallback and instructions for adding the app with **+**. Recheck when activated and while the window
+is open. A permission fix never clears an existing grant.
+
+`vp setup` starts the installed copy. `vp setup --check` sends the same request without launching or focusing
+the app. `DictationSetup` selects a local microphone → Parakeet → zero or more Fix words → Paste track.
+It checks the actual registered trigger, input resolution, config errors and model state. No cloud keys or
+speech models gate the optional practice field. `ready` describes readiness, not a completed recording.
+
+## Installation and skills
+
+`Tools/install.sh` verifies the disk image’s app and staged copy, using the release identity, bundle ID and
+Gatekeeper. The app provides both command aliases. `CLIMaintenance` runs only for installed copies, repairs
+writable stale links and refreshes opted-in skills. The CLI and app share ownership checks. Claude Code
+uses `~/.claude` and Codex discovers `~/.agents`. A second file in `~/.codex` registers a duplicate. Migrate only
+known generated text after the shared copy succeeds. A digest footer distinguishes unedited generated text
+from user changes. It is an ownership hint, not an authenticity check. Keep symlinks, custom files and unrelated
+hook entries intact. The Claude Code hook is opt-in.
 
 ## Testing approach
 
-There's no XCTest with the Command Line Tools alone, so logic is tested with throwaway harnesses: copy or compile
+Run `python3 Tools/check_setup.py` after a local app build for offline CLI and installer checks. For native logic with the Command Line Tools, use temporary harnesses to compile
 the relevant source files with a `main.swift` (e.g. `FixWords` cases, `PauseChunker` on synthetic audio,
 `TrackStore` migrations on a *copy* of the real `tracks.json`), or a scratch SwiftPM package that depends on the
 local FluidAudio checkout for model benchmarks. Views can be checked by rendering an `NSHostingView` off-screen.
@@ -190,7 +209,7 @@ shortcuts with several modifiers and multiple triggers.
 
 ## Driving the UI from vp
 
-`UI/UINav.swift` holds one-shot requests (`editor`, `history`, `vocabulary`, `setupSection`, `onboardingStep`,
+`UI/UINav.swift` holds one-shot requests (`editor`, `history`, `vocabulary`, `setupSection`,
 `openRoute`, `focus`) and a `flash`. `vp open` (AgentAPI `openWindow`) validates against the model, sets a request
 and opens the window; the page that owns the state takes the request on appear or when it changes, scrolls with a
 `ScrollViewReader`, and the element's `.vpFlash(key)` outlines it. Fields opt in with `.focusKey(name)` (config

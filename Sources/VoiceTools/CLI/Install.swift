@@ -1,10 +1,11 @@
 import AppKit
+import CryptoKit
 import SwiftUI
 import Foundation
 
 extension VPCommands {
     /// `vp install`: links vp and voicepipes onto the PATH, without a password (/usr/local/bin when it's writable,
-    /// otherwise ~/.local/bin). The app's Setup offers the /usr/local/bin version with a password.
+    /// otherwise ~/.local/bin).
     static func install(_ parsed: Parsed, _ out: Output) throws {
         let dir = parsed["dir"].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) } ?? CLIInstaller.defaultDirectory
         let linked = try CLIInstaller.link(into: dir)
@@ -13,27 +14,34 @@ extension VPCommands {
             ("linked", .list(linked.map { .string(ConfigPaths.tilde($0)) })),
             ("target", .string(ConfigPaths.tilde(CLIInstaller.executable))),
             ("on_path", .bool(onPath)),
-        ]), help: onPath ? ["vp", "vp agents install   (the skill for Claude Code, Codex and others)"]
-                         : ["echo 'export PATH=\"\(ConfigPaths.tilde(dir).replacingOccurrences(of: "~", with: "$HOME")):$PATH\"' >> ~/.zshrc", "vp agents install"])
+        ]), help: onPath ? ["vp setup", "vp agents status"]
+                         : ["Run \(ConfigPaths.tilde(linked[0])) setup directly. No shell profile change is required."])
     }
 
     static func agents(_ parsed: Parsed, _ out: Output) throws {
         switch parsed.positionals.first {
         case nil, "status":
-            out.emit(.object([("skill", .table(["agent", "installed", "path"], AgentsInstaller.targets.map {
-                [.string($0.name), .bool(AgentsInstaller.isInstalled($0)), .string(ConfigPaths.tilde($0.skillFile))]
-            })), ("claude_session_hook", .bool(AgentsInstaller.hookInstalled))]), help: ["vp agents install [--hook]"])
+            out.emit(.object([("skill", .table(["agent", "installed", "ownership", "path"], AgentsInstaller.targets.map {
+                [.string($0.name), .bool(AgentsInstaller.isInstalled($0)), .string(AgentsInstaller.ownership($0).rawValue),
+                 .string(ConfigPaths.tilde($0.skillFile))]
+            })), ("automatic_updates", .bool(!AgentsInstaller.optedOut)),
+                ("claude_session_hook", .bool(AgentsInstaller.hookInstalled))]), help: ["vp agents print   (view the bundled skill)"])
+        case "print":
+            if out.json { out.emit(.object([("skill", .string(AgentsInstaller.skill))])) }
+            else { print(AgentsInstaller.skill, terminator: "") }
         case "install":
             let installed = try AgentsInstaller.installSkill()
-            AgentsInstaller.optedOut = false
-            var hook = AgentsInstaller.hookInstalled
-            if parsed.has("hook") { try AgentsInstaller.installHook(); hook = true }
-            out.emit(.object([("skill", .list(installed.map { .string(ConfigPaths.tilde($0)) })), ("claude_session_hook", .bool(hook))]),
-                     help: installed.isEmpty ? ["mkdir -p ~/.claude/skills && vp agents install"] : hook ? [] : ["vp agents install --hook   (Claude Code: show Voice Pipes state at each session start)"])
+            try AgentsInstaller.setOptOut(false)
+            if parsed.has("hook") { try AgentsInstaller.installHook() }
+            let preserved = AgentsInstaller.targets.filter { [.linked, .custom].contains(AgentsInstaller.ownership($0)) }
+            out.emit(.object([("skill", .list(installed.map { .string(ConfigPaths.tilde($0)) })),
+                              ("preserved", .list(preserved.map { .string(ConfigPaths.tilde($0.skillFile)) })),
+                              ("claude_session_hook", .bool(AgentsInstaller.hookInstalled))]), help: ["vp agents status"])
         case "uninstall":
-            let removed = AgentsInstaller.uninstall()
-            AgentsInstaller.optedOut = true  // the app won't put it back at launch; `vp agents install` does
-            out.emit(.object([("removed", .list(removed.map { .string(ConfigPaths.tilde($0)) }))]))
+            try AgentsInstaller.setOptOut(true)
+            let removed = try AgentsInstaller.uninstall()
+            out.emit(.object([("removed", .list(removed.skills.map { .string(ConfigPaths.tilde($0)) })),
+                              ("claude_session_hook_removed", .bool(removed.hook))]))
         case "context":
             // For the session hook: compact, never starts the app.
             let (config, issues) = loadConfig()
@@ -61,7 +69,7 @@ extension VPCommands {
                               ("long_text", .int(config.agents.longText))]),
                      help: ["vp agents read-aloud off|long|attention|all [--long-text <chars>]"])
         default:
-            throw UsageError("unknown_subcommand", "vp agents takes status, install, uninstall, context or read-aloud.", hint: "vp agents --help")
+            throw UsageError("unknown_subcommand", "vp agents takes status, install, print, uninstall, context or read-aloud.", hint: "vp agents --help")
         }
     }
 }
@@ -72,46 +80,73 @@ enum CLIInstaller {
         (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).resolvingSymlinksInPath()
     }
 
-    static var defaultDirectory: URL {
-        let local = URL(fileURLWithPath: "/usr/local/bin")
-        if FileManager.default.isWritableFile(atPath: local.path) { return local }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin")
+    static var userBin: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin") }
+    static var customBinFile: URL { ConfigPaths.directory.appendingPathComponent(".cli-directory") }
+    static var standardBins: [URL] {
+        [userBin, URL(fileURLWithPath: "/usr/local/bin"), URL(fileURLWithPath: "/opt/homebrew/bin")]
+    }
+    static var bins: [URL] {
+        guard let path = try? String(contentsOf: customBinFile, encoding: .utf8), path.hasPrefix("/") else { return standardBins }
+        return [URL(fileURLWithPath: path)] + standardBins
     }
 
-    static func link(into dir: URL) throws -> [URL] {
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return try CLI.names.map { name in
+    static var defaultDirectory: URL {
+        if let existing = installedLink { return existing.deletingLastPathComponent() }
+        let local = URL(fileURLWithPath: "/usr/local/bin")
+        if FileManager.default.isWritableFile(atPath: local.path), canLink(into: local) { return local }
+        return userBin
+    }
+
+    /// Check both names before touching either. Even a dangling link may belong to someone else.
+    static func canLink(into dir: URL) -> Bool {
+        let fm = FileManager.default
+        return CLI.names.allSatisfy { name in
             let link = dir.appendingPathComponent(name)
-            if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil {
-                guard isVoicePipes(link) || !FileManager.default.fileExists(atPath: link.path) else {
-                    throw AppClient.Failure(code: "exists", message: "\(link.path) points at another program; left alone.", hint: "vp install --dir <another dir>")
-                }
-                if link.resolvingSymlinksInPath() == executable { return link }
-                try FileManager.default.removeItem(at: link)
-            } else if FileManager.default.fileExists(atPath: link.path) {
-                throw AppClient.Failure(code: "exists", message: "\(link.path) exists and isn't a Voice Pipes link; left alone.", hint: "vp install --dir <another dir>")
+            if let target = try? fm.destinationOfSymbolicLink(atPath: link.path) {
+                return pointsHere(link) || (!fm.fileExists(atPath: link.path) && wasOurs(target))
             }
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: executable)
-            return link
+            return !fm.fileExists(atPath: link.path)
         }
     }
 
+    static func wasOurs(_ target: String) -> Bool {
+        ["Voice Pipes", "Voice Tools"].contains { target.hasSuffix("/\($0).app/Contents/MacOS/VoiceTools") }
+    }
+
+    static func link(into dir: URL) throws -> [URL] {
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard canLink(into: dir) else {
+            throw AppClient.Failure(code: "exists", message: "\(dir.path) has a different vp or voicepipes. Left both names alone.",
+                                    hint: "vp install --dir <another dir>")
+        }
+        let links = CLI.names.map { dir.appendingPathComponent($0) }
+        for link in links where !pointsHere(link) {
+            if let target = try? fm.destinationOfSymbolicLink(atPath: link.path), wasOurs(target) {
+                try fm.removeItem(at: link)
+            }
+            try fm.createSymbolicLink(at: link, withDestinationURL: executable)
+        }
+        // Remember a custom bin so a later Finder launch doesn't add a second pair of links.
+        if !standardBins.contains(where: { $0.standardizedFileURL.path == dir.standardizedFileURL.path }) {
+            try fm.createDirectory(at: ConfigPaths.directory, withIntermediateDirectories: true)
+            try dir.standardizedFileURL.path.write(to: customBinFile, atomically: true, encoding: .utf8)
+        }
+        return links
+    }
+
     static func isOnPath(_ dir: URL) -> Bool {
-        (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").contains { URL(fileURLWithPath: String($0)).standardizedFileURL == dir.standardizedFileURL }
+        (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").contains {
+            URL(fileURLWithPath: String($0)).standardizedFileURL.path == dir.standardizedFileURL.path
+        }
     }
 
-    /// Where `vp` currently resolves on the default PATHs, if linked to this app (any copy of it).
-    static var installedLink: URL? {
-        ["/usr/local/bin", "/opt/homebrew/bin", "\(NSHomeDirectory())/.local/bin"].map { URL(fileURLWithPath: $0).appendingPathComponent("vp") }
-            .first { (try? FileManager.default.destinationOfSymbolicLink(atPath: $0.path)) != nil && isVoicePipes($0) }
+    static func pointsHere(_ url: URL) -> Bool {
+        (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil &&
+            url.resolvingSymlinksInPath().path == executable.path
     }
 
-    /// True when `url` resolves to the executable inside a Voice Pipes app bundle.
-    static func isVoicePipes(_ url: URL) -> Bool {
-        let exe = url.resolvingSymlinksInPath()
-        let app = exe.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return app.pathExtension == "app" && Bundle(url: app)?.bundleIdentifier == "io.github.brancusi.voice-tools"
-    }
+    static var installedLink: URL? { bins.map { $0.appendingPathComponent("vp") }.first(where: pointsHere) }
 }
 
 /// The Agent Skill (and the opt-in Claude Code session hook), written into each agent's home that exists.
@@ -122,53 +157,109 @@ enum AgentsInstaller {
         var skillFile: URL { home.appendingPathComponent("skills/voice-pipes/SKILL.md") }
     }
 
+    private static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
+    private static var claude: Target { Target(name: "claude-code", home: home.appendingPathComponent(".claude")) }
+    // Codex discovers both paths. Installing two copies registers two skills with the same name.
+    private static var codex: Target { Target(name: "codex", home: home.appendingPathComponent(".agents")) }
+    private static var legacyCodex: Target { Target(name: "codex-legacy", home: home.appendingPathComponent(".codex")) }
     static var targets: [Target] {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        return [Target(name: "claude-code", home: home.appendingPathComponent(".claude")),
-                Target(name: "codex", home: home.appendingPathComponent(".codex")),
-                Target(name: "agents", home: home.appendingPathComponent(".agents"))]
+        var result = [claude, codex]
+        if ownership(legacyCodex) != .missing { result.append(legacyCodex) }
+        return result
+    }
+
+    enum Ownership: String { case missing, managed, linked, custom }
+
+    /// The last release before we started marking our files. A personal edit, extra file or
+    /// externally synced skill must survive upgrades and removals, even under a recognized name.
+    private static let legacyDigest = "01a7a0434303cef658f2f2f0614a572dbca9030bd355d83552c9351eadf8281c"
+    private static func digest(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func marked(_ text: String) -> String {
+        text + "\n<!-- Generated by Voice Pipes · \(digest(text)) -->\n"
+    }
+
+    static func ownership(_ target: Target) -> Ownership {
+        let fm = FileManager.default
+        let file = target.skillFile
+        let dir = file.deletingLastPathComponent()
+        for url in [target.home, dir.deletingLastPathComponent(), dir, file] {
+            if (try? fm.destinationOfSymbolicLink(atPath: url.path)) != nil { return .linked }
+        }
+        guard fm.fileExists(atPath: file.path) else { return .missing }
+        guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              let text = try? String(contentsOf: file, encoding: .utf8) else { return .custom }
+        if text == skill || digest(text) == legacyDigest { return .managed }
+        if let marker = text.range(of: "\n<!-- Generated by Voice Pipes · ", options: .backwards),
+           text == marked(String(text[..<marker.lowerBound])) { return .managed }
+        return .custom
     }
 
     static func isInstalled(_ target: Target) -> Bool { FileManager.default.fileExists(atPath: target.skillFile.path) }
 
-    /// Into every agent home that exists; ~/.claude when none do.
+    /// Finder provisions only agents already present. An explicit install sets up both personal
+    /// locations even on a new Mac. Never create a second copy alongside a user's legacy skill.
     @discardableResult
-    static func installSkill() throws -> [URL] {
-        var chosen = targets.filter { FileManager.default.fileExists(atPath: $0.home.path) }
-        if chosen.isEmpty { chosen = [targets[0]] }
-        for target in chosen {
-            try FileManager.default.createDirectory(at: target.skillFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try skill.write(to: target.skillFile, atomically: true, encoding: .utf8)
-        }
-        return chosen.map(\.skillFile)
-    }
-
-    /// Left by `vp agents uninstall`, removed by `vp agents install`: the app then leaves the skill out at launch.
-    /// A file beside config.toml rather than a default, so vp (run through a symlink) and the app see the same thing.
-    static var optOutFile: URL { ConfigPaths.directory.appendingPathComponent(".agent-skill-off") }
-    static var optedOut: Bool {
-        get { FileManager.default.fileExists(atPath: optOutFile.path) }
-        set {
-            if newValue {
-                try? FileManager.default.createDirectory(at: ConfigPaths.directory, withIntermediateDirectories: true)
-                FileManager.default.createFile(atPath: optOutFile.path, contents: Data("vp agents uninstall: Voice Pipes won't install its agent skill at launch. vp agents install undoes it.\n".utf8))
-            } else {
-                try? FileManager.default.removeItem(at: optOutFile)
+    static func installSkill(automatic: Bool = false) throws -> [URL] {
+        let fm = FileManager.default
+        var installed: [URL] = []
+        var failures: [String] = []
+        let legacy = ownership(legacyCodex)
+        for target in [claude, codex] {
+            let shared = target.name == codex.name
+            let present = fm.fileExists(atPath: target.home.path)
+                || (shared && fm.fileExists(atPath: legacyCodex.home.path))
+            guard !automatic || present else { continue }
+            let file = target.skillFile
+            switch ownership(target) {
+            case .custom, .linked: continue
+            case .missing where shared && (legacy == .custom || legacy == .linked) && isInstalled(legacyCodex):
+                continue
+            case .managed, .missing: break
             }
+            do {
+                if (try? String(contentsOf: file, encoding: .utf8)) != skill {
+                    try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try skill.write(to: file, atomically: true, encoding: .utf8)
+                }
+                installed.append(file)
+                // Retire a duplicate only after writing the shared file successfully. An edited
+                // legacy file or a link in either path is never a candidate for migration.
+                if shared && legacy == .managed && ownership(legacyCodex) == .managed {
+                    try removeSkill(legacyCodex.skillFile)
+                }
+            } catch { failures.append("\(target.name): \(error.localizedDescription)") }
+        }
+        if !failures.isEmpty {
+            throw AppClient.Failure(code: "skill_install_failed", message: failures.joined(separator: "\n"), hint: "vp agents status")
+        }
+        return installed
+    }
+
+    /// Remove only our file. rmdir, unlike removeItem, refuses to remove a nonempty directory.
+    static func removeSkill(_ file: URL) throws {
+        try FileManager.default.removeItem(at: file)
+        _ = rmdir(file.deletingLastPathComponent().path)
+    }
+
+    static var optOutFile: URL { ConfigPaths.directory.appendingPathComponent(".agent-skill-off") }
+    static var optedOut: Bool { FileManager.default.fileExists(atPath: optOutFile.path) }
+
+    static func setOptOut(_ disabled: Bool) throws {
+        guard disabled != optedOut else { return }
+        if disabled {
+            try FileManager.default.createDirectory(at: ConfigPaths.directory, withIntermediateDirectories: true)
+            try "Run vp agents install to enable automatic skill updates.\n".write(to: optOutFile, atomically: true, encoding: .utf8)
+        } else {
+            try FileManager.default.removeItem(at: optOutFile)
         }
     }
 
-    /// At launch (installed copies only): give the skill to every agent home that exists (~/.claude, ~/.codex,
-    /// ~/.agents), so installing the app is all it takes, and rewrite installed skills that are out of date.
-    /// Nothing is created for agents that aren't installed, and `vp agents uninstall` sticks.
     static func refreshIfInstalled() {
         guard !optedOut else { return }
-        for target in targets where isInstalled(target) || FileManager.default.fileExists(atPath: target.home.path) {
-            if (try? String(contentsOf: target.skillFile, encoding: .utf8)) != skill {
-                try? FileManager.default.createDirectory(at: target.skillFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? skill.write(to: target.skillFile, atomically: true, encoding: .utf8)
-            }
-        }
+        _ = try? installSkill(automatic: true)
         refreshHook()
     }
 
@@ -180,7 +271,7 @@ enum AgentsInstaller {
         for i in start.indices {
             guard var entries = start[i]["hooks"] as? [[String: Any]] else { continue }
             for j in entries.indices {
-                if let command = entries[j]["command"] as? String, command.hasSuffix("agents context"), command != hookCommand {
+                if let command = entries[j]["command"] as? String, isOurHook(entries[j]), command != hookCommand {
                     entries[j]["command"] = hookCommand
                     changed = true
                 }
@@ -193,19 +284,20 @@ enum AgentsInstaller {
         try? writeSettings(settings)
     }
 
-    static func uninstall() -> [URL] {
+    static func uninstall() throws -> (skills: [URL], hook: Bool) {
         var removed: [URL] = []
-        for target in targets where isInstalled(target) {
-            try? FileManager.default.removeItem(at: target.skillFile.deletingLastPathComponent())
+        for target in targets where ownership(target) == .managed {
+            try removeSkill(target.skillFile)
             removed.append(target.skillFile)
         }
-        if hookInstalled, (try? removeHook()) != nil { removed.append(claudeSettings) }
-        return removed
+        let hook = hookInstalled
+        if hook { try removeHook() }
+        return (removed, hook)
     }
 
     // MARK: Claude Code session hook
 
-    static var claudeSettings: URL { targets[0].home.appendingPathComponent("settings.json") }
+    static var claudeSettings: URL { claude.home.appendingPathComponent("settings.json") }
     /// Quoted for the shell (the app's path has a space); the bundle executable needs `--cli` to act as `vp`.
     private static var hookCommand: String {
         let quote = { (path: String) in "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
@@ -213,13 +305,37 @@ enum AgentsInstaller {
         return "\(quote(CLIInstaller.executable.path)) --cli agents context"
     }
 
+    /// Only our generated command, never an unrelated hook that also mentions "agents context".
+    private static func isOurHook(_ entry: [String: Any]) -> Bool {
+        guard entry["type"] as? String == "command", let command = entry["command"] as? String else { return false }
+        if command == hookCommand { return true }
+        guard command.hasPrefix("'/") else { return false }
+        if command.hasSuffix("/vp' agents context") {
+            // "vp" alone isn't a unique program name. Recognize a previous Voice Pipes link
+            // only when it still points at our binary or was left dangling by an app move.
+            let path = String(command.dropFirst().dropLast("' agents context".count))
+            let link = URL(fileURLWithPath: path)
+            guard !path.contains("'"),
+                  let target = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else { return false }
+            return CLIInstaller.pointsHere(link) || (!FileManager.default.fileExists(atPath: path) && CLIInstaller.wasOurs(target))
+        }
+        for suffix in ["/Voice Pipes.app/Contents/MacOS/VoiceTools' --cli agents context",
+                       "/Voice Tools.app/Contents/MacOS/VoiceTools' --cli agents context"] where command.hasSuffix(suffix) {
+            return !command.dropFirst().dropLast(suffix.count).contains("'")
+        }
+        return false
+    }
+
     static var hookInstalled: Bool {
-        ((try? String(contentsOf: claudeSettings, encoding: .utf8)) ?? "").contains("agents context")
+        guard let settings = try? readSettings(), let hooks = settings["hooks"] as? [String: Any],
+              let start = hooks["SessionStart"] as? [[String: Any]] else { return false }
+        return start.contains { ($0["hooks"] as? [[String: Any]])?.contains(where: isOurHook) == true }
     }
 
     /// settings.json as an object; nil when there's none yet. Anything else is left alone.
     private static func readSettings() throws -> [String: Any]? {
-        guard let data = try? Data(contentsOf: claudeSettings) else { return nil }
+        guard FileManager.default.fileExists(atPath: claudeSettings.path) else { return nil }
+        let data = try Data(contentsOf: claudeSettings)
         if data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) { return [:] }
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw AppClient.Failure(code: "claude_settings_invalid", message: "~/.claude/settings.json isn't a JSON object, so it was left alone.",
@@ -233,7 +349,8 @@ enum AgentsInstaller {
         let target = claudeSettings.resolvingSymlinksInPath()
         if let data = try? Data(contentsOf: target) {
             let stamp = ISO8601DateFormatter.backup.string(from: Date())
-            try data.write(to: target.deletingLastPathComponent().appendingPathComponent("settings.json.voice-pipes-\(stamp).bak"))
+            let backup = target.deletingLastPathComponent().appendingPathComponent("settings.json.voice-pipes-\(stamp).bak")
+            try data.write(to: backup, options: .withoutOverwriting)
         }
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
@@ -244,8 +361,10 @@ enum AgentsInstaller {
     static func installHook() throws {
         guard !hookInstalled else { return }
         var settings = try readSettings() ?? [:]
-        var hooks = settings["hooks"] as? [String: Any] ?? [:]
-        var start = hooks["SessionStart"] as? [[String: Any]] ?? []
+        guard var hooks = (settings["hooks"] ?? [String: Any]()) as? [String: Any],
+              var start = (hooks["SessionStart"] ?? [[String: Any]]()) as? [[String: Any]] else {
+            throw AppClient.Failure(code: "claude_settings_invalid", message: "Unrecognized hooks in ~/.claude/settings.json. Left alone.", hint: nil)
+        }
         start.append(["hooks": [["type": "command", "command": hookCommand]]])
         hooks["SessionStart"] = start
         settings["hooks"] = hooks
@@ -254,8 +373,15 @@ enum AgentsInstaller {
 
     static func removeHook() throws {
         guard var settings = try readSettings(),
-              var hooks = settings["hooks"] as? [String: Any], var start = hooks["SessionStart"] as? [[String: Any]] else { return }
-        start.removeAll { entry in ((entry["hooks"] as? [[String: Any]]) ?? []).contains { ($0["command"] as? String)?.hasSuffix("agents context") == true } }
+              var hooks = settings["hooks"] as? [String: Any], let entries = hooks["SessionStart"] as? [[String: Any]] else { return }
+        let start = entries.compactMap { entry -> [String: Any]? in
+            guard var items = entry["hooks"] as? [[String: Any]], items.contains(where: isOurHook) else { return entry }
+            items.removeAll(where: isOurHook)
+            guard !items.isEmpty else { return nil }
+            var kept = entry
+            kept["hooks"] = items
+            return kept
+        }
         hooks["SessionStart"] = start.isEmpty ? nil : start
         settings["hooks"] = hooks.isEmpty ? nil : hooks
         try writeSettings(settings)
@@ -265,7 +391,7 @@ enum AgentsInstaller {
 
     /// The skill: the guide, then the block and settings reference generated from config.toml's own, so the two
     /// never disagree.
-    static var skill: String { skillGuide + "\n## Reference: every block and setting (the same as config.toml's)\n\n```\n" + referenceText + "```\n" }
+    static let skill = marked(skillGuide + "\n## Reference: every block and setting (the same as config.toml's)\n\n```\n" + referenceText + "```\n")
 
     /// config.toml's reference without its comment marks and rules.
     private static var referenceText: String {
@@ -279,31 +405,54 @@ enum AgentsInstaller {
     private static let skillGuide = """
         ---
         name: voice-pipes
-        description: "Use Voice Pipes on macOS through the vp CLI. Help with microphone selection and readiness, keyboard shortcuts, dictation, vocabulary, speech, voiceovers, recording to a file and the menu bar panel. Build, check or run voice pipelines (tracks) using config.toml and vp, including transcription, LLM, Jev routing, HTTP, paste and speak blocks. Use when the user asks Voice Pipes to listen, transcribe, speak, ask a question aloud, read text or change a track. Check vp agents read-aloud for the user’s standing preference."
+        description: "Install, check, repair or use Voice Pipes on Apple silicon Macs. Handle voicepipes.app links, permissions, dictation, read-aloud preferences, microphone selection, voiceovers, transcription, vp commands, keyboard shortcuts, vocabulary and voice tracks in config.toml. Use for Voice Pipes setup and requests to listen, speak, read or build a voice pipeline."
         ---
 
-        # Voice Pipes (`vp`)
+        # Voice Pipes
 
-        Voice Pipes is a Mac menu bar app: hotkey-triggered pipelines ("tracks") of blocks. Audio or text goes in,
-        runs through blocks (transcribe on the Mac, fix words, an LLM, Jev routing, HTTP, templates), and comes out
-        pasted, spoken, or sent somewhere. `vp` is its CLI. Run `vp` alone first: it prints live state and the tracks.
+        ## Install or repair on request
 
-        Output is TOON (add `--json` for JSON). Errors print on stdout as `error:` with `code`, `message`, `hint`;
-        exit 0 = ok, 1 = error, 2 = bad usage. Follow the `help[]` lines at the end of each output. Nothing prompts.
-        Commands that need the app start it in the background.
+        - Work on the user's Mac (Apple silicon, macOS 14+). A remote Linux shell or a chat with no Mac access
+          cannot install locally. Give the person [the Mac guide](https://voicepipes.app/docs/install) instead.
+        - Check `command -v vp` first. If missing or unrelated, look for `Voice Pipes.app` in `/Applications` and
+          `~/Applications`. Its `Contents/MacOS/VoiceTools` executable takes `--cli` before any subcommand.
+          Use it directly, for example `"/Applications/Voice Pipes.app/Contents/MacOS/VoiceTools" --cli setup --json`.
+          An off-PATH link or a conflicting command is not a reason to reinstall.
+        - If the app is missing and installation was requested, follow [the installer](https://voicepipes.app/install.md).
+          Install once with the defaults. Keep existing preferences, tracks, history and externally managed skills.
+          Normal setup needs no sudo, shell edits, privacy resets, session hook or API keys.
+          The first launch downloads about 1 GB of models. The voice can finish after dictation is ready.
+        - `vp setup --json` starts the app and shows the missing step. Read `ready`, `state` and `next`. Only
+          the person at the Mac grants Microphone and Accessibility. Tell them the **one** next action. If
+          the app is absent from Accessibility, drag the helper icon into the list or use **+**, then turn it on.
+          A denied mic needs Settings. A restricted mic needs Screen Time or the Mac administrator.
+        - Recheck quietly with `vp setup --check --json`. While `loading`, wait between checks. On `failed`
+          show Retry. For `no_input`, `shortcut`, `track` or `config`, use `vp inputs`, `vp tracks` or
+          `vp config check` as appropriate. Never overwrite a custom setup to make the check pass.
+          Older releases use `vp status --json` and `vp open onboarding --step permissions`.
+        - Check `vp agents status --json` and `vp config check`. Respect an opt-out. A `linked` or `custom`
+          skill is managed elsewhere. `vp agents print` shows the bundled guide. Only say local dictation is
+          ready when `ready` is true. Give the actual shortcut. Leave the practice sentence to the user.
+          Never test by recording, speaking, pasting, reading history or calling an endpoint without authorization.
 
-        At the start of a session: run `vp` (state and tracks) and `vp agents read-aloud` (the user's standing
-        preference for what you read aloud, below). Follow that preference for the whole session. The session
-        context line, if the hook is installed, already states it.
+        ## Use an installed copy
+
+        Run `vp` for app state and tracks, then `vp agents read-aloud` for the user's standing preference. Follow it
+        for the session. The optional Claude Code session hook already reports it. If Voice Pipes is missing,
+        offer the install guide. An unrelated task is not permission to install software.
+
+        Output is TOON by default. Add `--json` for scripts. Errors on stdout include `code`, `message` and
+        sometimes `hint`. Exit 0 means the command succeeded (setup can still be pending), 1 failed, 2 bad usage.
+        Live commands start the app as needed. Prefer quiet checks while the person works.
 
         ## Talk to the user
 
         - `vp say "Tests passed; 3 files changed."` speaks and waits until done. `--voice <id>` (`vp voices`),
           `--model pocket|supertonic|macos|<openrouter-id>`, `--speed 0.6–2.0`. Pipe long text: `… | vp say`.
         - `vp ask "Deploy to staging or production?"` speaks the question, records the user's reply until they stop
-          talking, and prints `answer:`. Use it when you need a decision and the user may not be at the screen.
+          talking, and prints `answer:`. Ask this way only when the user has agreed to answer by voice.
           `--max 30` caps the recording; `--silence 1.2` is how long a pause ends it.
-        - `vp listen` records and transcribes without speaking first. `vp stop` stops speech, recording, or a run
+        - Record only with permission. `vp listen` records and transcribes without speaking first. `vp stop` stops speech, recording, or a run
           that's still processing (like the HUD's ×; what it had so far goes into History marked Stopped).
         - `vp speed 1.4` changes the speed of what's playing.
         - `vp record-vo --script vo.txt --out vo.wav` records the user reading a voiceover: the script shows in the HUD
@@ -378,13 +527,18 @@ enum AgentsInstaller {
           (e.g. a cleanup track returns cleaned text; a notes track posts to its endpoint). A track that ends in
           paste pastes at the user's cursor, so prefer tracks without paste unless the user asked.
         - `vp transcribe recording.m4a` transcribes a file on the Mac (Parakeet, fast, private).
-        - `vp history --limit 5` shows recent runs (what was said, what came out, timings); `vp history show <n>`. History
+        - History can include private speech. Access it only when needed for the user's request.
+          `vp history --limit 5` shows recent runs (what was said, what came out, timings); `vp history show <n>`. History
           goes back to the first run: `--search`, `--track`, `--since 3d`, `--all`, and `vp history export` for whole runs as JSON lines (`vp history archive [--to <folder>]`: all of it as Markdown, a file a day).
           A run that failed or was stopped ends with `· failed: …`; `vp history show <n>` says which block failed and
           whether it stopped the run or passed its input on (`on_failure = "pass-through"`), with the full error.
         - The app runs one thing at a time: while a run is going, `vp run`/`say`/`listen` fail with `busy` (and the
           user's hotkeys are ignored until it finishes). Wait, or `vp stop`.
-        - `vp watch` streams run events as they happen.
+        - `vp watch` streams run events as they happen. Use it only when asked to monitor.
+        - Fresh installs enable Fast dictation (hold Option–Space) and Read aloud (Option–R). Clean dictation
+          and Quick answer start off. Use `vp tracks` before suggesting a shortcut on an existing Mac.
+          The default system input keeps a half-second buffer while open, except on Bluetooth. The user can
+          choose Off under Keep microphone ready. `vp inputs` reports no system input when a Mac needs a mic.
 
         ## Build or change a pipeline for the user
 
@@ -406,9 +560,9 @@ enum AgentsInstaller {
            doesn't check out is not applied (the last good version keeps running).
         5. Show it: `vp open track <id>` (each save flashes what changed in the open editor), optionally
            `--step <n>` to open a block.
-        6. Try it: `vp run <id> --text "sample"` prints the result; `vp history show 1` shows how it ran, step by
-           step, with Jev's pick and the tokens and cost. Careful: a track ending in `paste` pastes at the user's
-           cursor and one with `speak` talks; for a quiet test, say so or test a copy without those blocks.
+        6. Test quiet local transformations with `vp run <id> --text "sample"`. Check every branch first.
+           `--text` skips audio input only. Paste, copy, speech, HTTP and paid models still run. Use `vp config check`
+           alone unless the user has authorized those effects.
         7. Tell the user what you built in a sentence or two (and its hotkey), or read it aloud per their preference.
 
         Choosing blocks:
@@ -472,26 +626,28 @@ enum AgentsInstaller {
           `--section title|triggers|pipeline` scrolls to a part.
         - `vp open history [--track <id>] [--search "…"] [--run <n>]`, `vp open vocabulary [--word "…"] [--add]`,
           `vp open setup [--section checks|connections|cli|models|microphone|archive|appearance|reading|updates|uninstall] [--field openrouter-key]`,
-          `vp open onboarding [--step welcome|permissions|models|keys|agents|try]`, `vp open menu` (the menu bar
+          `vp open onboarding` (permissions or practice), `vp open menu` (the menu bar
           panel), `vp open about`.
         - `--background` shows a window without taking the keyboard from the user's current app.
         - `vp close main|menu|reading|about|onboarding|sheet|all`.
         - Building a track for the user: `vp open track <id>` first, then edit config.toml. Each save flashes what
           changed in the open editor and opens a single new or changed block, so they watch it take shape. Finish
-          with `vp run <id> --text "…"` to demo it, or `vp say` to explain it.
+          with `vp config check`. Only run it if the user wants the track's effects.
 
-        ## Install, reinstall, remove
+        ## Remove on explicit request
 
-        If `vp` isn't found, install everything (app, `vp`, this skill) without prompts:
-        `curl -fsSL https://github.com/brancusi/voice-tools-releases/releases/latest/download/install.sh | bash`. Add `-s -- --no-launch`, `--version <x.y.z>` or `--uninstall` as needed. The user must still
-        grant Microphone and Accessibility in the app's first-run window.
+        `vp uninstall` is a preview. Review it first. `vp uninstall --yes` removes the app, links, managed skills,
+        cached models (shared with other FluidAudio apps), permissions and setup state. It keeps config, history,
+        vocabulary and Keychain items by default. Never add `--everything` or `--keys` unless explicitly requested.
+        `vp agents uninstall` removes just the managed skill and optional hook and stops automatic skill updates.
+        `vp agents install` opts back in.
 
         ## Keys and status
 
         - `vp status` shows permissions, on-device models, keys (masked) and problems.
         - `vp auth login openrouter` signs in through the browser (needs the user); `--headless` then
-          `--code <code>` on a machine without a browser. `echo "$KEY" | vp auth set typesafe` for Jev.
-        - Never print, echo or log key values.
+          `--code <code>` on a machine without a browser. `vp auth set typesafe` reads a Jev key from stdin.
+        - Use the app or secure stdin for secrets. Never put key values into chat, arguments, logs or config files.
 
         ## Example: a branch
 
@@ -542,12 +698,10 @@ enum AgentsInstaller {
           response_field = ""
         ```
 
-        Then `vp config check`, and `vp run voice-note --text "remember to renew the cert"` to try it.
+        Validate with `vp config check`. The URL is illustrative. Running this track sends text to its endpoint.
         """
 }
 
-/// The app's "Install command-line tool": links vp into /usr/local/bin (macOS asks for the password once) or, if
-/// that's declined, ~/.local/bin; then installs the agent skill everywhere it applies.
 /// Keeps the command line in step with the app at each launch: the app replaces vp's target on update, but if the app
 /// itself moved, links to where it was are repointed here, and the skill and hook are refreshed.
 @MainActor
@@ -561,11 +715,15 @@ enum CLIMaintenance {
         let path = Bundle.main.bundleURL.resolvingSymlinksInPath().path
         guard path.hasPrefix("/Applications/") || path.hasPrefix(home + "/Applications/") else { return }
         brokenLinks = repairLinks()
+        let dir = CLIInstaller.installedLink?.deletingLastPathComponent() ?? CLIInstaller.userBin
+        if CLI.names.contains(where: { !CLIInstaller.pointsHere(dir.appendingPathComponent($0)) }) {
+            _ = try? CLIInstaller.link(into: dir)
+        }
         AgentsInstaller.refreshIfInstalled()
     }
 
     /// vp / voicepipes links whose target is gone and was a Voice Pipes (or Voice Tools) app: point them here.
-    static func repairLinks(in dirs: [String] = ["/usr/local/bin", "/opt/homebrew/bin", "\(NSHomeDirectory())/.local/bin"]) -> [URL] {
+    static func repairLinks(in dirs: [String] = CLIInstaller.bins.map(\.path)) -> [URL] {
         let fm = FileManager.default
         var broken: [URL] = []
         for dir in dirs {
@@ -573,8 +731,7 @@ enum CLIMaintenance {
                 let link = URL(fileURLWithPath: dir).appendingPathComponent(name)
                 guard let target = try? fm.destinationOfSymbolicLink(atPath: link.path),
                       !fm.fileExists(atPath: link.path),  // dangling: the app it named is gone
-                      target.contains(".app/Contents/MacOS/"),
-                      target.contains("Voice Pipes") || target.contains("Voice Tools") else { continue }
+                      CLIInstaller.wasOurs(target) else { continue }
                 do {
                     try fm.removeItem(at: link)
                     try fm.createSymbolicLink(at: link, withDestinationURL: CLIInstaller.executable)
@@ -587,9 +744,8 @@ enum CLIMaintenance {
         return broken
     }
 
-    /// The Setup check's Fix…: relink with the password prompt, then look again.
+    /// Retry links that have become writable since launch.
     static func fix() {
-        _ = CLISetup.install()
         brokenLinks = repairLinks()
     }
 }
@@ -599,45 +755,36 @@ enum CLISetup {
     struct State: Equatable {
         var link: URL?
         var skills: [String]   // agent names with the skill
+        var automaticUpdates: Bool
     }
 
     static var state: State {
         State(link: CLIInstaller.installedLink,
-              skills: AgentsInstaller.targets.filter(AgentsInstaller.isInstalled).map(\.name))
+              skills: AgentsInstaller.targets.filter(AgentsInstaller.isInstalled).map(\.name),
+              automaticUpdates: !AgentsInstaller.optedOut)
     }
 
-    /// Returns a line describing what happened.
+    /// Repairing the CLI never reverses a skill opt-out.
     static func install() -> String {
-        // Quoted for the shell, then escaped for the AppleScript string around it.
-        let shellQuoted = "'" + CLIInstaller.executable.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        let exe = shellQuoted.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        // Never replace someone else's vp (or voicepipes) in /usr/local/bin: fall back to ~/.local/bin instead.
-        let system = URL(fileURLWithPath: "/usr/local/bin")
-        let taken = CLI.names.contains { name in
-            let path = system.appendingPathComponent(name)  // a dangling link isn't anyone's
-            return FileManager.default.fileExists(atPath: path.path) && !CLIInstaller.isVoicePipes(path)
-        }
-        let script = """
-            do shell script "mkdir -p /usr/local/bin && ln -sfh \(exe) /usr/local/bin/vp && ln -sfh \(exe) /usr/local/bin/voicepipes" \
-            with prompt "Voice Pipes wants to add its command-line tool (vp) to /usr/local/bin." with administrator privileges
-            """
-        var linkedTo: String
-        var error: NSDictionary?
-        if !taken { NSAppleScript(source: script)?.executeAndReturnError(&error) }
-        if !taken, error == nil {
-            linkedTo = "/usr/local/bin"
-        } else {
-            let fallback = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin")
-            linkedTo = ((try? CLIInstaller.link(into: fallback)) != nil) ? "~/.local/bin (add it to your PATH)" : "nowhere"
-        }
-        let skills = (try? AgentsInstaller.installSkill())?.count ?? 0
-        return "vp linked in \(linkedTo); skill installed for \(skills) agent\(skills == 1 ? "" : "s")."
+        do {
+            let links = try CLIInstaller.link(into: CLIInstaller.defaultDirectory)
+            return "Linked \(ConfigPaths.tilde(links[0]))."
+        } catch let failure as AppClient.Failure { return failure.message }
+        catch { return error.localizedDescription }
+    }
+
+    static func updateSkills() -> String {
+        do {
+            _ = try AgentsInstaller.installSkill()
+            try AgentsInstaller.setOptOut(false)
+            return "Skill updates are on. Personal and linked copies stay unchanged."
+        } catch let failure as AppClient.Failure { return failure.message }
+        catch { return error.localizedDescription }
     }
 }
 
-/// The card shown in Setup and the setup window: where vp is, which agents have the skill, and the button.
+/// Setup → Command line and agents.
 struct CommandLineCard: View {
-    /// Given in Setup, for the read-aloud row (the setup window leaves it out).
     var store: TrackStore?
     @State private var state = CLISetup.state
     @State private var message: String?
@@ -655,7 +802,7 @@ struct CommandLineCard: View {
                 StatusCode(level: state.link == nil ? .info : .ok)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("vp").font(VPFont.bodyStrong)
-                    Text(state.link.map { "linked at \(ConfigPaths.tilde($0))" } ?? "not installed: run Voice Pipes from Terminal and agents")
+                    Text(state.link.map { "linked at \(ConfigPaths.tilde($0))" } ?? "Use Voice Pipes in Terminal and local agents.")
                         .font(VPFont.caption).foregroundStyle(Palette.fgMuted)
                 }
                 Spacer()
@@ -669,10 +816,18 @@ struct CommandLineCard: View {
                 StatusCode(level: state.skills.isEmpty ? .info : .ok)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Agent skill").font(VPFont.bodyStrong)
-                    Text(state.skills.isEmpty ? "installed with the tool, for Claude Code, Codex and other agents"
+                    Text(state.skills.isEmpty ? "Optional for Claude Code and Codex"
                          : "installed for " + state.skills.joined(separator: ", "))
                         .font(VPFont.caption).foregroundStyle(Palette.fgMuted)
+                    if !state.automaticUpdates {
+                        Text("Automatic skill updates are off").font(VPFont.caption).foregroundStyle(Palette.fgMuted)
+                    }
                 }
+                Spacer()
+                Button(!state.automaticUpdates ? "Enable updates" : state.skills.isEmpty ? "Install skill" : "Update skill") {
+                    message = CLISetup.updateSkills()
+                    state = CLISetup.state
+                }.buttonStyle(.vpSecondary)
             }
             if let store {
                 // The same setting as `vp agents read-aloud` and [settings.agents] read_aloud.
@@ -685,8 +840,8 @@ struct CommandLineCard: View {
                 }
                 .padding(.leading, 52).padding(.top, 2)
             }
-            if let message { Text(message).font(VPFont.caption).foregroundStyle(Palette.green) }
-            Text("Agents can then speak to you (vp say), ask you things out loud (vp ask), run your tracks and edit ~/.config/voice-pipes/config.toml.")
+            if let message { Text(message).font(VPFont.caption).foregroundStyle(Palette.fgMuted) }
+            Text("Agents can speak, ask questions by voice and run your tracks. Use vp agents uninstall to remove managed skills and pause updates.")
                 .font(VPFont.caption).foregroundStyle(Palette.fgMuted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)

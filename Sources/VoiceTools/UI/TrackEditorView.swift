@@ -92,7 +92,7 @@ struct TrackDetailView: View {
     private var titleRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             titleControls
-            if track.usesOpenRouter, !app.hasOpenRouterKey {
+            if track.requiresOpenRouter, !app.hasOpenRouterKey {
                 HStack(spacing: 10) {
                     KeyTag(text: "NEEDS OPENROUTER KEY")
                     Button("Add a key in Setup →") {

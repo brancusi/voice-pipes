@@ -7,9 +7,17 @@ Things that cost time, with the symptom, the cause and what the code does about 
 **Permissions lost on every update.** Ad hoc signatures pin TCC grants (Accessibility, Microphone) to one
 build's hash; an update looks like a new app. The old entry even stays switched on in System Settings while not
 applying, and macOS won't prompt again while it exists. → Releases are signed with a fixed Developer ID
-certificate ([releasing](releasing.md)). Stale entries are cleared by **Fix…** with
-`tccutil reset <service> io.github.brancusi.voice-tools`, which works without admin for the app's own bundle id
-(it fails with `-10814` for an unregistered bundle id).
+certificate ([releasing](releasing.md)). **Fix…** opens the live setup guide. Keep the installed, signed copy
+in Applications when testing local builds. Never reset a person’s grants as a routine repair. For a reinstall
+that preserves access, use `install.sh --uninstall`. The separate `vp uninstall --yes` flow resets access.
+
+**A default input with no mic.** `system` is a setting even when macOS has no default input device.
+Resolve it before claiming the mic is connected. `vp inputs` reports `connected: false` in that case. File
+transcription still works. Connecting a mic refreshes the welcome window.
+
+**Double entries or shared agent skills.** Codex discovers both `~/.agents` and the older `~/.codex`
+location. Install one shared copy. Treat links in any part of a skill path as external, including a missing
+target. Use `vp agents print` to compare, and `vp agents status --json` to see ownership before any repair.
 
 **Keychain asks for the login password after every update.** The item's ACL trusts the app by its certificate
 requirement, which survives updates, but each item also has a *partition list*, and for a non-Apple certificate the

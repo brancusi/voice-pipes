@@ -331,7 +331,7 @@ extension Track {
               triggers: [Trigger(combo: KeyCombo(key: .space, modifiers: [.option]), mode: .hold)],
               steps: [Step(kind: .microphone(input: nil)), Step(kind: .parakeet(chunkOnPauseMs: 500, mode: .onRelease)),
                       Step(kind: .fixWords), Step(kind: .paste(restoreClipboard: true))]),
-        Track(name: "Clean dictation", colorHex: "#8FB8D6",
+        Track(name: "Clean dictation", colorHex: "#8FB8D6", enabled: false,
               triggers: [Trigger(combo: KeyCombo(key: .space, modifiers: [.option, .shift]), mode: .toggle)],
               steps: [Step(kind: .microphone(input: nil)), Step(kind: .openRouterSTT(model: "microsoft/mai-transcribe-2")), Step(kind: .fixWords),
                       Step(kind: .llm(model: "anthropic/claude-haiku-4.5", prompt: cleanupPrompt, onFailure: .passThrough)),
@@ -347,7 +347,7 @@ extension Track {
     /// Ask out loud, hear a short answer (1.15.0). Jev routes each question to a quick, web or deep model; without a
     /// Jev key the first route (quick: Claude Haiku) answers, so it works with only an OpenRouter key. Pocket speaks it
     /// on this Mac. ⌥ Q: next to the other starters' ⌥ keys, and Q for quick.
-    static let quickAnswer = Track(name: "Quick answer", colorHex: "#A9BF8A",
+    static let quickAnswer = Track(name: "Quick answer", colorHex: "#A9BF8A", enabled: false,
                                    triggers: [Trigger(combo: KeyCombo(key: .q, modifiers: [.option]), mode: .hold)],
                                    steps: [Step(kind: .microphone(input: nil)), Step(kind: .parakeet(chunkOnPauseMs: 500, mode: .onRelease)),
                                            Step(kind: .route(routes: Route.answerRoutes)),
@@ -426,9 +426,9 @@ enum LocalVoiceEngine: String, Codable, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .pocket:
-            "Runs on this Mac and streams: the first sound starts in a few dozen milliseconds. About 770 MB, downloaded once. Kyutai's research model; check its license before commercial use."
+            "Streams on this Mac. The first sound starts in a few dozen milliseconds. Downloads about \(ModelDownloads.Model.pocket.sizeLabel) once. Check Kyutai’s license before commercial use."
         case .supertonic:
-            "Runs on this Mac, about 80× faster than real time. About 100 MB, downloaded once; each voice is a small extra download."
+            "Runs on this Mac at about 80× real time. Downloads about \(ModelDownloads.Model.supertonic.sizeLabel) once. Each voice adds a small download."
         }
     }
 

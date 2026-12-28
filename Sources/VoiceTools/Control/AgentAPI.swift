@@ -24,6 +24,15 @@ extension AppState {
                           "pid": Int(ProcessInfo.processInfo.processIdentifier)])
         case "status":
             reply.result(statusData())
+        case "setup":
+            let setup = dictationSetup()
+            if args["show"] as? Bool == true, setup.state != .ready {
+                OnboardingController.shared.show(self)
+            }
+            var result = setup.report
+            result["parakeet"] = transcriptionStatus
+            result["version"] = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+            reply.result(result)
         case "tracks":
             reply.result(["tracks": store.tracks.map(trackData)])
         case "tracks.enable":
@@ -189,14 +198,18 @@ extension AppState {
         ]
     }
 
-    private func statusData() -> [String: Any] {
-        let parakeet: String = switch parakeetState {
+    private var transcriptionStatus: String {
+        switch parakeetState {
         case .ready: "loaded"
         case .loading: ModelDownloads.shared.status[.parakeet].map { $0.preparing ? "preparing" : "downloading \(Int($0.fraction * 100))%" } ?? "loading"
         case .notLoaded: "not loaded"
         case .failed(let e): "failed: \(e)"
         }
-        var models: [String: String] = ["parakeet": parakeet]
+    }
+
+    private func statusData() -> [String: Any] {
+        let setup = dictationSetup()
+        var models: [String: String] = ["parakeet": transcriptionStatus]
         for engine in LocalVoiceEngine.allCases {
             models[engine.rawValue] = switch localVoiceStates[engine] ?? .notLoaded {
             case .ready: "loaded"
@@ -208,8 +221,9 @@ extension AppState {
         let running: [String: Any] = run.map { ["track": $0.trackName, "phase": "\($0.phase)"] } ?? [:]
         return [
             "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
-            "microphone": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized ? "allowed" : "not allowed",
-            "accessibility": AXIsProcessTrusted() ? "allowed" : "not allowed",
+            "microphone": setup.mic == .authorized ? "allowed" : "not allowed",
+            "accessibility": setup.trusted ? "allowed" : "not allowed",
+            "setup": setup.report,
             "models": models,
             "providers": Providers.all.map { providerData($0) },
             "checks": checks.map { ["level": SetupView.code($0.level), "title": $0.title, "detail": $0.detail] },
@@ -584,14 +598,19 @@ extension AppState {
             NotificationCenter.default.post(name: .voicePipesOpenWindow, object: "about")
             return
         case "onboarding":
-            if let name = args["step"] as? String {
-                guard let index = OnboardingView.stepNames.firstIndex(of: name) else {
-                    throw AgentError("no_such_step", "Setup has no step '\(name)'.", hint: "steps: " + OnboardingView.stepNames.joined(separator: ", "))
+            // Old guides and scripts can still jump directly to optional settings.
+            let name = args["step"] as? String ?? "permissions"
+            if let section = ["models": "models", "keys": "connections", "agents": "cli"][name] {
+                OnboardingController.shared.close()
+                mainSection = .setup
+                nav.setupSection = section
+            } else {
+                guard ["welcome", "permissions", "try"].contains(name) else {
+                    throw AgentError("no_such_step", "Setup has no step '\(name)'.", hint: "vp open onboarding")
                 }
-                nav.onboardingStep = index
+                OnboardingController.shared.show(self)
+                return
             }
-            OnboardingController.shared.show(self)
-            return
         case "config":
             NSWorkspace.shared.open(store.configURL)
             return
@@ -664,7 +683,7 @@ extension AppState {
         state["reading"] = readAlong ? (speaker.state == .idle ? "open (shows when reading aloud)" : "open") : "closed"
         if speaker.state != .idle { state["speed"] = Double(speaker.rate) }
         if let sheet = nav.sheet { state["sheet"] = sheet }
-        if windows.contains("onboarding"), let step = nav.currentOnboardingStep { state["onboarding_step"] = OnboardingView.stepNames[step] }
+        if windows.contains("onboarding"), let step = nav.currentOnboardingStep { state["onboarding_step"] = step }
         return state
     }
 

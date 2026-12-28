@@ -3,8 +3,9 @@ import SwiftUI
 /// One binary, two faces: run as `vp` / `voicepipes` (a symlink) it's the command-line tool; otherwise the app.
 @main
 enum Entry {
-    static func main() {
+    @MainActor static func main() {
         if CLI.isInvocation { CLI.main() }
+        DiskImageInstall.handleIfNeeded()
         VoiceToolsApp.main()
     }
 }

@@ -6,11 +6,6 @@ import ApplicationServices
 enum TextCapture {
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
-    static func promptForAccessibility() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        AXIsProcessTrustedWithOptions(options)
-    }
-
     static func read(_ source: TextSource) async -> String? {
         let text: String? = switch source {
         case .selection: await selection()

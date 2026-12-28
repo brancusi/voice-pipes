@@ -1,2 +1,2 @@
 /install /docs/install 301
-/install.md /docs/install 301
+/install.sh https://github.com/brancusi/voice-tools-releases/releases/latest/download/install.sh 302

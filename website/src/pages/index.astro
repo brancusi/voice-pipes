@@ -3,6 +3,7 @@
 import Base from '../layouts/Base.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import Hero from '../components/Hero.astro';
+import Install from '../components/Install.astro';
 import HowItRuns from '../components/HowItRuns.astro';
 import Terminal from '../components/Terminal.astro';
 import Tracks from '../components/Tracks.astro';
@@ -18,11 +19,13 @@ import SiteFooter from '../components/SiteFooter.astro';
 
 <Base
   title="Voice Pipes · pipelines you play from the keyboard"
-  description="Hold a hotkey, talk, let go. Voice Pipes runs what you said through a pipeline you built: transcribe on your Mac, fix your words, ask a model, paste at the cursor or read it back."
+  description="Dictate and read aloud on your Mac without an account or API key. Download Voice Pipes or give Claude Code or Codex the installation guide at voicepipes.app/install.md."
 >
+  <link slot="head" rel="alternate" type="text/markdown" href="/install.md" title="Voice Pipes installation instructions for agents" />
   <SiteHeader />
   <main id="main">
     <Hero />
+    <Install />
     <HowItRuns />
     <Terminal />
     <Tracks />

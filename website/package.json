@@ -10,7 +10,7 @@
     "build": "astro build",
     "check": "astro check",
     "payload": "node scripts/payload.mjs",
-    "verify": "astro check && astro build && node scripts/payload.mjs",
+    "verify": "astro check && astro build && node scripts/payload.mjs && node scripts/verify-install.mjs",
     "preview": "astro build && wrangler dev"
   },
   "dependencies": {

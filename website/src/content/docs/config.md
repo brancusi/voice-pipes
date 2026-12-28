@@ -2,7 +2,7 @@
 title: "config.toml"
 headline: "the config file"
 nav: "Config file"
-description: "Tracks, hotkeys and settings live in ~/.config/voice-pipes/config.toml, the vocabulary in vocabulary.toml. The format, every block including Branch, the microphone, archive, reading and agent settings, checking and reloading, backups and secrets. Matches Voice Pipes 1.24.0."
+description: "Tracks, hotkeys and settings live in ~/.config/voice-pipes/config.toml, the vocabulary in vocabulary.toml. The format, every block including Branch, the microphone, archive, reading and agent settings, checking and reloading, backups and secrets. Matches Voice Pipes 1.25.0."
 order: 4
 ---
 
@@ -15,7 +15,7 @@ Everything you build in Voice Pipes is in two plain-text files you can edit, ver
 | `config.schema.json`, `vocabulary.schema.json` | Editors such as VS Code with Even Better TOML can check the files as you type. The schema includes `[settings.agents]` and the reading keys and global shortcuts. Run `vp config check` for the app’s own validation. |
 | `backups/` | Earlier versions of both files |
 
-This page matches Voice Pipes **1.24.0**. `config.toml` is the app's setup, one to one: every track, block, branch
+This page matches Voice Pipes **1.25.0**. `config.toml` is the app's setup, one to one: every track, block, branch
 and hotkey the app's window shows is in it, with the [settings](#settings). Keys and secrets never are.
 
 The path is always `~/.config/voice-pipes`, whatever `XDG_CONFIG_HOME` says: the app is started by launchd, which
@@ -45,6 +45,9 @@ vp config restore 1
 ```
 
 ## A track
+
+On a new Mac, Fast dictation and Read aloud are enabled. Clean dictation and Quick answer are optional
+cloud tracks with `enabled = false`. Enabling a track activates its shortcuts. An upgrade keeps your choices.
 
 ```toml
 [[track]]
@@ -163,7 +166,7 @@ Existing setups keep their own Read aloud: an update doesn't rewrite your tracks
 `branch` block like the one above into your Read aloud before its `speak` block, or ask your agent to.
 
 A `route` is the simpler choice when every path is one LLM call: Jev picks which model answers. A `branch` picks a
-whole run of blocks. The starter Quick answer (⌥Q, hold; added in 1.15.0) is a route: Jev sends each question to
+whole run of blocks. The starter Quick answer (hold ⌥Q when enabled) is a route: Jev sends each question to
 `quick` (`anthropic/claude-haiku-4.5`), `web` (`perplexity/sonar`, which searches the web) or `deep`
 (`anthropic/claude-sonnet-5.5`), and Pocket reads the answer. Without a Jev key, `quick` answers everything.
 

@@ -14,7 +14,7 @@ enum Uninstaller {
         var keys = false
     }
 
-    enum Action: String { case delete, trash }
+    enum Action: String { case delete, trash, skill }
 
     struct Item {
         let url: URL
@@ -59,10 +59,10 @@ enum Uninstaller {
             Item(url: data.appendingPathComponent("supertonic-voices"), what: "Supertonic voices", action: .delete),
             Item(url: data.appendingPathComponent("models-cache.json"), what: "cloud model list", action: .delete),
             Item(url: data.appendingPathComponent("control.sock"), what: "the app's control socket", action: .delete),
-            Item(url: AgentsInstaller.optOutFile, what: "agent skill opt-out", action: .delete),
+            Item(url: CLIInstaller.customBinFile, what: "custom command-line directory setting", action: .delete),
         ]
-        remove += AgentsInstaller.targets.filter { AgentsInstaller.isInstalled($0) }
-            .map { Item(url: $0.skillFile.deletingLastPathComponent(), what: "agent skill (\($0.name))", action: .delete) }
+        remove += AgentsInstaller.targets.filter { AgentsInstaller.ownership($0) == .managed }
+            .map { Item(url: $0.skillFile, what: "agent skill (\($0.name))", action: .skill) }
         remove += links.map { Item(url: $0, what: "command-line link", action: .delete) }
 
         let mine = [
@@ -70,7 +70,9 @@ enum Uninstaller {
             Item(url: config, what: "config.toml, vocabulary.toml and their backups", action: .trash),
         ]
         if options.everything { remove += mine }
-        if let app = appBundle { remove.append(Item(url: app, what: "the app", action: .trash)) }
+        if ProcessInfo.processInfo.environment["VOICEPIPES_UNINSTALL_REHEARSAL"] != "1", let app = appBundle {
+            remove.append(Item(url: app, what: "the app", action: .trash))
+        }
         remove = remove.filter { exists($0.url) }
         return (remove, options.everything ? [] : mine.filter { exists($0.url) })
     }
@@ -78,9 +80,9 @@ enum Uninstaller {
     /// vp / voicepipes links (in the usual folders) that point at a Voice Pipes app.
     static var links: [URL] {
         let rehearsal = ProcessInfo.processInfo.environment["VOICEPIPES_UNINSTALL_REHEARSAL"] == "1"
-        return ((rehearsal ? [] : ["/usr/local/bin", "/opt/homebrew/bin"]) + ["\(NSHomeDirectory())/.local/bin"]).flatMap { dir in
-            CLI.names.map { URL(fileURLWithPath: dir).appendingPathComponent($0) }
-        }.filter { (try? FileManager.default.destinationOfSymbolicLink(atPath: $0.path)) != nil && CLIInstaller.isVoicePipes($0) }
+        return (rehearsal ? [CLIInstaller.userBin] : CLIInstaller.bins).flatMap { dir in
+            CLI.names.map { dir.appendingPathComponent($0) }
+        }.filter(CLIInstaller.pointsHere)
     }
 
     private static func exists(_ url: URL) -> Bool {
@@ -111,12 +113,21 @@ enum Uninstaller {
         report.kept = keep
 
         // The Claude Code session hook lives in a file of the user's; take out only our entry.
-        if AgentsInstaller.hookInstalled, (try? AgentsInstaller.removeHook()) != nil { report.hook = true }
+        if AgentsInstaller.hookInstalled {
+            do {
+                try AgentsInstaller.removeHook()
+                report.hook = true
+            } catch {
+                let hook = Item(url: AgentsInstaller.claudeSettings, what: "Voice Pipes session hook", action: .delete)
+                report.failed.append((hook, error.localizedDescription))
+            }
+        }
 
         for item in remove {
             do {
                 switch item.action {
                 case .delete: try fm.removeItem(at: item.url)
+                case .skill: try AgentsInstaller.removeSkill(item.url)
                 case .trash: try fm.trashItem(at: item.url, resultingItemURL: nil)
                 }
                 report.removed.append(item)

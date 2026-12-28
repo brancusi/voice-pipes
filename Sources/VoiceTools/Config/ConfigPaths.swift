@@ -24,7 +24,7 @@ enum ConfigPaths {
     /// `~/.config/voice-pipes/config.toml` for display.
     static func tilde(_ url: URL) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return url.path.hasPrefix(home) ? "~" + url.path.dropFirst(home.count) : url.path
+        return url.path == home || url.path.hasPrefix(home + "/") ? "~" + url.path.dropFirst(home.count) : url.path
     }
 }
 

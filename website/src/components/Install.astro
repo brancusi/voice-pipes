@@ -1,0 +1,73 @@
+---
+import { DOWNLOAD_URL, INSTALL_PROMPT } from '../site';
+import CopyCode from './CopyCode.astro';
+---
+
+<section class="sec" id="install" aria-labelledby="install-heading">
+  <div class="wrap split">
+    <div class="stack">
+      <span class="eyebrow c-purple">Claude Code · OpenAI Codex</span>
+      <h2 class="display h2" id="install-heading">ask your agent<span class="c-pink">.</span></h2>
+      <p class="lede">
+        Paste this into an agent that can run commands on your Mac.
+        It installs the app, the <code>vp</code> command and the skill. The first launch downloads about 1 GB of models.
+      </p>
+      <div class="term agent-prompt">
+        <pre class="term-body term-install" data-copy="Copy prompt"><code>{INSTALL_PROMPT}</code></pre>
+      </div>
+      <p class="small">
+        Prefer Finder? <a href={DOWNLOAD_URL}>Download the disk image</a>, drag Voice Pipes into Applications
+        and open it there.
+      </p>
+      <p class="small">
+        Either way, allow <strong>Microphone</strong> and <strong>Accessibility</strong>.
+        When you see “Ready to dictate”, hold <span class="key">⌥ Space</span> and talk.
+        Release to paste.
+      </p>
+      <div class="actions">
+        <a class="nav-a" href="/setup#permissions">Permission walkthrough →</a>
+        <a class="nav-a" href="/install.md">Agent guide</a>
+        <a class="nav-a" href="/#terminal">Terminal</a>
+      </div>
+    </div>
+    <a href="/images/setup.png" aria-label="Enlarge the Voice Pipes setup window">
+      <img src="/images/setup.png" width="1312" height="1076" loading="lazy" decoding="async"
+           alt="Voice Pipes preparing on-device dictation with Set up microphone and Open Accessibility buttons." />
+    </a>
+  </div>
+</section>
+<CopyCode />
+
+<style>
+  .agent-prompt :global(.code) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 18px;
+  }
+  .agent-prompt > pre { padding: 18px; }
+  .agent-prompt :global(.code) pre {
+    flex: 1 1 31ch;
+    min-width: 0;
+    padding: 0;
+  }
+  .agent-prompt :global(.code__copy) {
+    position: static;
+    flex: 1 0 auto;
+    height: 44px;
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 4px;
+    background: var(--purple);
+    color: var(--on-accent);
+  }
+  .agent-prompt :global(.code__copy:hover) { background: var(--pink); }
+  img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px var(--line), 0 20px 44px #0004;
+  }
+</style>

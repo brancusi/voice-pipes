@@ -1,8 +1,10 @@
 ---
-// The key setup guide. The app links here: /setup#openrouter and /setup#jev are stable anchors; keep them.
-// Provider steps follow their official docs (checked 2026-10-02); app labels are SetupView.swift's own.
+// Installation, permissions and optional connections. The app links here: /setup#openrouter and /setup#jev are stable anchors; keep them.
+// Provider links checked 2026-12-27. Match the app labels in SetupView.swift and KeyHelp.swift.
 import Base from '../layouts/Base.astro';
 import SiteHeader from '../components/SiteHeader.astro';
+import Install from '../components/Install.astro';
+import { DOWNLOAD_URL } from '../site';
 import SiteFooter from '../components/SiteFooter.astro';
 
 const OR = {
@@ -19,34 +21,79 @@ const TS = {
 ---
 
 <Base
-  title="Set up your keys · Voice Pipes"
-  description="Which Voice Pipes features need an OpenRouter or TypeSafe (Jev) key, how to get each key, and where to paste it in the app. The fast path needs neither."
+  title="Set up Voice Pipes on your Mac"
+  description="Install Voice Pipes with an agent or drag it to Applications. Allow Microphone and Accessibility and try on-device dictation. Cloud keys are optional."
 >
   <SiteHeader />
   <main id="main">
     <section id="top" class="band">
       <div class="wrap guide__intro">
-        <span class="eyebrow c-purple">Setup</span>
-        <h1 class="display hero__title">set up your keys<span class="c-pink">.</span></h1>
+        <span class="eyebrow c-purple">Apple silicon · macOS 14 or later</span>
+        <h1 class="display hero__title">set up Voice Pipes<span class="c-pink">.</span></h1>
         <p class="lede hero__lede">
-          Voice Pipes runs its fast path on your Mac with no account at all. Two optional keys open up the cloud blocks:
-          OpenRouter for cloud transcription, language and speech models, and TypeSafe for Jev, which picks routes and
-          judges the words you train. You paste each key into the app, never into this website.
+          Open the disk image, drag Voice Pipes into Applications and open it there.
+          The first launch downloads about 1 GB of models. Dictation and reading aloud work offline after that.
         </p>
         <nav class="actions" aria-label="On this page">
-          <a class="btn btn-s" href="#openrouter">OpenRouter key</a>
-          <a class="btn btn-s" href="#jev">TypeSafe (Jev) key</a>
-          <a class="btn btn-s" href="#keys-safe">Keeping keys safe</a>
+          <a class="btn btn-p" href={DOWNLOAD_URL}>Download for Mac</a>
+          <a class="btn btn-s" href="#install">Install with an agent</a>
+          <a class="nav-a" href="#permissions">Permissions</a>
+          <a class="nav-a" href="#what-needs-a-key">Optional keys</a>
         </nav>
       </div>
     </section>
 
-    <section id="what-needs-a-key" class="sec sec--flush">
+    <section id="permissions" class="sec sec--flush">
+      <div class="wrap split">
+        <div class="stack">
+          <span class="eyebrow c-purple">Welcome to Voice Pipes</span>
+          <h2 class="display h2">two permissions</h2>
+          <p class="lede">
+            Only you can give Voice Pipes access. Keep the welcome window open. It updates as you go.
+          </p>
+          <figure class="guide__figure">
+            <img src="/images/accessibility.png" width="748" height="300"
+              style="width: min(100%, 374px); height: auto; border: 1px solid var(--line); border-radius: 10px"
+              alt="The small Accessibility helper has a draggable app icon and a Show in Finder button." />
+            <figcaption class="guide__source">Drag the icon from the app’s helper window on your Mac.</figcaption>
+          </figure>
+        </div>
+        <div class="stack">
+          <ol class="card guide__steps">
+            <li>Click <strong>Set up microphone</strong>, then <strong>Allow</strong>. Already said no? Choose <strong>Open Settings…</strong> and switch Voice Pipes on under <strong>Microphone</strong>.</li>
+            <li>Click <strong>Open Accessibility</strong>. Turn on <strong>Voice Pipes</strong> so it can paste at your cursor and read selections.
+              If it’s missing, drag the app icon from the small helper into the list, or click <strong>+</strong> and choose Voice Pipes in Applications.
+              Authenticate with macOS if asked.</li>
+          </ol>
+          <p class="small">
+            When the model is ready, click in a text field. Hold <span class="key">⌥ Space</span>, say a sentence and release.
+            Your words appear there. The welcome window has a practice field, too.
+          </p>
+          <p class="small">
+            The Mac’s input stays ready with a half-second buffer in memory, except on Bluetooth.
+            To release the mic between takes, click the mic beside <strong>Tracks</strong> and choose <a href="/docs/menu-bar">Keep microphone ready → Off</a>.
+          </p>
+          <p class="small">
+            Closed the window? Choose <strong>Setup → Run setup again…</strong> or run <code>vp setup</code>.
+            <a href="/docs/install#check-that-it-works">Troubleshoot setup →</a>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <Install />
+
+    <section id="what-needs-a-key" class="sec">
       <div class="wrap stack stack--40">
         <div class="stack stack--16">
           <span class="eyebrow">What needs a key</span>
           <h2 class="display h2">ride without one</h2>
-          <p class="lede">Start with no keys; add one when a track you want uses a cloud block.</p>
+          <p class="lede">Start without keys. To use a cloud track, add the key in Setup → Connections and enable its shortcut in Tracks.</p>
+          <nav class="actions" aria-label="Optional connections">
+            <a class="nav-a" href="#openrouter">OpenRouter key</a>
+            <a class="nav-a" href="#jev">TypeSafe (Jev) key</a>
+            <a class="nav-a" href="#keys-safe">Keeping keys safe</a>
+          </nav>
         </div>
         <div class="g3">
           <div class="card block" style="--accent: var(--green)">
@@ -62,7 +109,7 @@ const TS = {
             <span class="eyebrow">OpenRouter key</span>
             <ul class="guide__list">
               <li>Clean dictation (MAI-Transcribe-2, then a Claude Haiku 4.5 cleanup)</li>
-              <li>Any LLM step, and the models Route · Jev sends a question to</li>
+              <li>Quick answer, LLM steps and models in Route · Jev</li>
               <li>Read aloud's medium and hard branches, which rewrite figures, code and links for the ear</li>
               <li>Cloud transcription models and OpenRouter voices</li>
             </ul>
@@ -85,18 +132,17 @@ const TS = {
           <span class="eyebrow">OpenRouter</span>
           <h2 class="display h2">get an OpenRouter key</h2>
           <p class="lede">
-            OpenRouter is prepaid: you add credits, and each request's cost is taken from them. Prices differ by model.
-            New accounts get a small free allowance, but the cloud models Voice Pipes uses by default are paid ones.
+            OpenRouter handles cloud transcription, language models and cloud voices. Model prices vary. Check the current price before enabling a track.
           </p>
-          <p class="guide__source">Fees, the free allowance and limits: <a href={OR.faq}>OpenRouter's FAQ</a>.</p>
+          <p class="guide__source">Check fees and limits in <a href={OR.faq}>OpenRouter's FAQ</a>.</p>
           <p class="guide__source">From a terminal, <code>vp auth login openrouter</code> signs in through your browser and saves the key for you (<a href="/docs/cli#vp-auth">CLI reference</a>).</p>
         </div>
         <ol class="card guide__steps">
-          <li>Open the key settings: the <strong>Keys</strong> step of the first-run <strong>Welcome to Voice Pipes</strong> window, or, any time, the menu bar's <strong>Open main window</strong> → <strong>Setup</strong> → <strong>Connections</strong>.</li>
-          <li>Click <strong>Sign in with OpenRouter…</strong>. Your browser opens on OpenRouter: sign in, or <a href={OR.signUp}>create an account</a> right there.</li>
-          <li>Approve Voice Pipes. OpenRouter makes a key named "Voice Pipes" and hands it straight to the app, which saves it in your Mac's Keychain. Nothing to copy; the app shows <span class="c-green">✓ Saved</span>.</li>
-          <li>Add credits on the <a href={OR.credits}>Credits page</a>: the cloud models are paid, and a few dollars lasts a long time for dictation.</li>
-          <li>Check the status beside OpenRouter in Setup: <span class="c-green">key valid</span> means you're set. <span class="c-orange">OpenRouter rejected it</span> means the key wasn't accepted (revoked, or out of credit); <span class="c-orange">can't reach openrouter.ai</span> means the app couldn't connect, so check your network.</li>
+          <li>In the menu bar panel, choose <strong>Open main window</strong> → <strong>Setup</strong> → <strong>Connections</strong>.</li>
+          <li>Click <strong>Sign in with OpenRouter…</strong>. In your browser, sign in or <a href={OR.signUp}>create an account</a>.</li>
+          <li>Approve Voice Pipes in your browser. The app saves the key in your Mac’s Keychain and checks it automatically.</li>
+          <li>For paid models, add funds on the <a href={OR.credits}>Credits page</a>.</li>
+          <li>Look for <span class="c-green">key valid</span> beside OpenRouter. If you see <span class="c-orange">OpenRouter rejected it</span>, check the key or sign in again. For <span class="c-orange">can't reach openrouter.ai</span>, check your network and retry.</li>
           <li>Rather make the key yourself? Create one on the <a href={OR.keys}>Keys page</a> (it starts with <code>sk-or-</code>), copy it, and paste it into the field under the sign-in button (or click <strong>Paste</strong>), then <strong>Save</strong>.</li>
         </ol>
       </div>
@@ -108,18 +154,17 @@ const TS = {
           <span class="eyebrow">TypeSafe · Jev</span>
           <h2 class="display h2">get a TypeSafe key for Jev</h2>
           <p class="lede">
-            Jev is charged per input token; output tokens are free. A route pick sends about 450 input tokens (our
-            measurement), so routing costs very little.
+            Jev picks a route or branch and can help judge likely mishearings when you train a word.
           </p>
-          <p class="guide__source">Current price and limits: <a href={TS.models}>TypeSafe's Models page</a>.</p>
+          <p class="guide__source">See pricing and limits on <a href={TS.models}>TypeSafe's Models page</a>.</p>
           <p class="guide__source">From a terminal, copy the key and run <code>pbpaste | vp auth set typesafe</code> (<a href="/docs/cli#vp-auth">CLI reference</a>).</p>
         </div>
         <ol class="card guide__steps">
           <li>Sign in to the <a href={TS.console}>TypeSafe console</a>, or create an account there.</li>
           <li>Create a key on the console's <a href={TS.keys}>Keys page</a> and copy it.</li>
-          <li>In the <a href="/docs/menu-bar">menu bar panel</a>, choose <strong>Open main window</strong> → <strong>Setup</strong> → <strong>Connections</strong> (or use the first-run window's <strong>API keys (optional)</strong> step).</li>
-          <li>Under <strong>Connections → TypeSafe · Jev</strong>, click the field and paste. The status changes from <span class="c-muted">not set</span> to <span class="c-green">saved</span>.</li>
-          <li>The app doesn't test this key when you save it. Run a track with a Route · Jev or Branch · Jev step: the line under the HUD shows Jev's pick, for example <code>quick → claude-haiku-4.5 · Jev 262 ms 100%</code>, and the run's log in History shows it too.</li>
+          <li>In the <a href="/docs/menu-bar">menu bar panel</a>, choose <strong>Open main window</strong> → <strong>Setup</strong> → <strong>Connections</strong>.</li>
+          <li>Under <strong>TypeSafe · Jev</strong>, paste the key and click <strong>Save</strong> or press Return. The status changes from <span class="c-muted">not set</span> to <span class="c-green">saved</span>.</li>
+          <li>Saving a key doesn’t test it. The next time you use a Route · Jev or Branch · Jev step, check the HUD or History for the chosen route or branch.</li>
         </ol>
       </div>
     </section>

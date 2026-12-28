@@ -148,12 +148,13 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 6) {
             SectionLabel("On this Mac")
             Card {
-                ModelRow(name: "Parakeet v3", detail: "transcription · 480 MB", state: parakeetState, load: nil,
+                ModelRow(name: "Parakeet v3", detail: "transcription · \(ModelDownloads.Model.parakeet.sizeLabel)", state: parakeetState,
+                         load: app.parakeetState == .loading || app.parakeetState == .ready ? nil : { Task { await app.prepareParakeet() } },
                          download: app.parakeetState == .loading ? ModelDownloads.shared.status[.parakeet] ?? .init(total: ModelDownloads.Model.parakeet.totalBytes) : nil)
                 ForEach(LocalVoiceEngine.allCases) { engine in
                     Hairline()
                     let state = app.localVoiceStates[engine] ?? .notLoaded
-                    ModelRow(name: engine.label, detail: "speech · \(engine.voices.count) voices · \(engine == .pocket ? 530 : 170) MB",
+                    ModelRow(name: engine.label, detail: "speech · \(engine.voices.count) voices · \(ModelDownloads.Model(engine).sizeLabel)",
                              state: Self.modelState(state),
                              load: canLoad(state) ? { Task { try? await LocalVoices.shared.prepare(engine) } } : nil,
                              download: state == .loading ? ModelDownloads.shared.status[.init(engine)] ?? .init(total: ModelDownloads.Model(engine).totalBytes) : nil)
@@ -295,6 +296,15 @@ struct SetupView: View {
                     Button("Check now") { updates.check() }.buttonStyle(.vpSecondary).disabled(!updates.enabled)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 9)
+                if updates.canOfferNotifications {
+                    Hairline()
+                    HStack {
+                        Text("Notify me when an update is available").font(VPFont.body)
+                        Spacer()
+                        Button("Enable notifications…") { updates.enableNotifications() }.buttonStyle(.vpSecondary)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                }
             }
         }
     }

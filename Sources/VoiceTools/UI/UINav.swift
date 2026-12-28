@@ -51,7 +51,6 @@ final class UINav {
     var history: HistoryRequest?
     var vocabulary: VocabularyRequest?
     var setupSection: String?
-    var onboardingStep: Int?
     struct RouteRequest: Equatable {
         var step: Step.ID
         var index: Int
@@ -71,7 +70,7 @@ final class UINav {
     var focusedField: String?
     var historyTrack: String?
     var historySearch = ""
-    var currentOnboardingStep: Int?
+    var currentOnboardingStep: String?
     var sheet: String?
 
     func highlight(_ keys: String...) { highlight(Set(keys)) }

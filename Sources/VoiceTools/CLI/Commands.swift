@@ -11,6 +11,8 @@ enum VPCommands {
     }
 
     static let table: [CommandSpec] = [
+        CommandSpec(name: "setup", usage: "vp setup [--check]", summary: "Start Voice Pipes and guide local dictation setup. --check only reads the running app.",
+                    switches: ["check"], handler: setup),
         CommandSpec(name: "status", usage: "vp status", summary: "App, permissions, models, keys, checks and config health", handler: status),
         CommandSpec(name: "tracks", usage: "vp tracks [show <id> | enable <id> [--force] | disable <id> | duplicate <id> [--name \"…\"]]", summary: "List tracks, show one, switch one on or off, or copy one (the copy starts off)", values: ["name"], switches: ["force"], handler: tracks),
         CommandSpec(name: "run", usage: "vp run <id> [--text \"…\" | piped text] [--max <s>] [--silence <s>]",
@@ -73,7 +75,7 @@ enum VPCommands {
         CommandSpec(name: "uninstall", usage: "vp uninstall [--everything] [--keys] [--yes]",
                     summary: "Remove Voice Pipes, keeping your history, pipes and config (and keys) unless told otherwise; shows what would go without --yes",
                     switches: ["everything", "keys", "yes", "notify"], handler: uninstall),
-        CommandSpec(name: "agents", usage: "vp agents [install [--hook] | uninstall | context | read-aloud [off|long|attention|all] [--long-text <chars>]]",
+        CommandSpec(name: "agents", usage: "vp agents [status | print | install [--hook] | uninstall | context | read-aloud [off|long|attention|all] [--long-text <chars>]]",
                     summary: "The agent skill, the Claude Code session hook, and what agents read aloud to you", values: ["long-text"], switches: ["hook"], handler: agents),
     ]
 
@@ -83,15 +85,17 @@ enum VPCommands {
         let app = (try? AppClient.request("ping", launch: false)).map { "running · \($0["version"] as? String ?? version)" }
             ?? "not running · starts when a command needs it"
         let (config, issues) = loadConfig()
+        let firstLaunch = !FileManager.default.fileExists(atPath: ConfigPaths.config.path)
         var pairs: [(String, Out)] = [
             ("bin", .string(binPath)),
             ("description", .string(CLI.description)),
             ("app", .string(app)),
-            ("config", .string("\(ConfigPaths.tilde(ConfigPaths.config)) · \(issueSummary(issues))")),
+            ("config", .string(firstLaunch ? "created on first launch" : "\(ConfigPaths.tilde(ConfigPaths.config)) · \(issueSummary(issues))")),
         ]
         let tracks = config?.tracks ?? []
         pairs.append(("tracks", trackTable(tracks)))
         out.emit(.object(pairs), help: [
+            "vp setup   (check local dictation and show any missing steps)",
             "vp run <id> --text \"…\"   (send text through a track; prints what comes out)",
             "vp say \"…\"   ·   vp ask \"<question>\"   ·   vp listen",
             "vp tracks show <id>",
@@ -101,19 +105,32 @@ enum VPCommands {
     }
 
     static var binPath: String {
-        ConfigPaths.tilde(URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL)
+        if CLI.names.contains(CommandLine.arguments[0]), let link = CLIInstaller.installedLink {
+            return ConfigPaths.tilde(link)
+        }
+        return ConfigPaths.tilde(URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL)
     }
 
     // MARK: Status
 
+    /// One bounded request. An incomplete setup is a result, not an error. Only the person
+    /// at the Mac can grant permission, and --check never launches or raises a window.
+    static func setup(_ parsed: Parsed, _ out: Output) throws {
+        guard parsed.positionals.isEmpty else { throw UsageError("bad_usage", "Use vp setup [--check].") }
+        let show = !parsed.has("check")
+        let data = try AppClient.request("setup", ["show": show], launch: show)
+        out.emit(Out(any: data))
+    }
+
     static func status(_ parsed: Parsed, _ out: Output) throws {
         guard AppClient.isRunning else {
             let (config, issues) = loadConfig()
+            let firstLaunch = !FileManager.default.fileExists(atPath: ConfigPaths.config.path)
             out.emit(.object([
                 ("app", .string("not running")),
-                ("config", .string("\(ConfigPaths.tilde(ConfigPaths.config)) · \(issueSummary(issues))")),
+                ("config", .string(firstLaunch ? "created on first launch" : "\(ConfigPaths.tilde(ConfigPaths.config)) · \(issueSummary(issues))")),
                 ("tracks", .int(config?.tracks.count ?? 0)),
-            ]), help: ["open -a \"Voice Pipes\"   (or any command that needs it starts it)", "vp config check"])
+            ]), help: ["vp setup   (start the app and check dictation)", "vp config check"])
             return
         }
         let data = try AppClient.request("status")
@@ -137,8 +154,11 @@ enum VPCommands {
         }
         pairs.append(("config", .string("\(ConfigPaths.tilde(ConfigPaths.config)) · \(issues.isEmpty ? "ok" : "\(issues.count) issue\(issues.count == 1 ? "" : "s")")")))
         if let running = data["running"] as? [String: Any], !running.isEmpty { pairs.append(("running", Out(any: running))) }
-        var help = ["vp tracks", "vp history --limit 5"]
-        if providers.contains(where: { $0["set"] as? Bool == false }) { help.insert("vp auth login openrouter   ·   vp auth set typesafe --key <key>", at: 0) }
+        var help = ["vp tracks", "vp agents status"]
+        if let setup = data["setup"] as? [String: Any] {
+            pairs.append(("setup", Out(any: setup)))
+            if setup["ready"] as? Bool == false { help = ["vp setup", "vp setup --check --json"] }
+        }
         if !issues.isEmpty { help.insert("vp config check", at: 0) }
         out.emit(.object(pairs), help: help)
     }
@@ -631,8 +651,8 @@ enum VPCommands {
             guard case .microphone(let input)? = track.steps.first?.kind else { continue }
             used[input ?? appInput, default: []].append(ConfigFile.slug(track.name))
         }
-        var rows: [[Out]] = [[.string(AudioInputs.system), .string(system.map { "follows macOS, now \($0)" } ?? "follows macOS"),
-                              .bool(true), .string((used[AudioInputs.system] ?? []).joined(separator: " "))]]
+        var rows: [[Out]] = [[.string(AudioInputs.system), .string(system.map { "follows macOS, now \($0)" } ?? "no input selected in macOS Sound settings"),
+                              .bool(system != nil), .string((used[AudioInputs.system] ?? []).joined(separator: " "))]]
         // Describe the policy. Listing a device doesn't mean it's open or recording.
         let readiness: String = switch config?.microphone ?? .always {
         case .always: "instant start when kept ready"
@@ -644,7 +664,8 @@ enum VPCommands {
                          .bool(true), .string((used[device.name] ?? []).joined(separator: " "))])
         }
         for (name, tracks) in used where name != AudioInputs.system && !AudioInputs.isConnected(name) {
-            rows.append([.string(name), .string("not connected: records from the system input"), .bool(false), .string(tracks.joined(separator: " "))])
+            let note = system == nil ? "not connected, no system input" : "not connected: records from the system input"
+            rows.append([.string(name), .string(note), .bool(false), .string(tracks.joined(separator: " "))])
         }
         out.emit(.object([
             ("app_input", .string(appInput)),

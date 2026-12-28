@@ -102,7 +102,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSArchitecturePriority</key><array><string>arm64</string></array>
   <key>LSUIElement</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>Voice Pipes records your voice when you press a dictation hotkey.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Voice Pipes uses your microphone to turn speech into text. By default it keeps non-Bluetooth mics open with a half-second buffer in memory so the first word is heard.</string>
   <key>NSAppleEventsUsageDescription</key><string>Voice Pipes pauses Apple Music and Spotify while you record, and resumes them when you stop (Setup → Microphone → Pause music while recording).</string>
 $UPDATE_KEYS
 </dict></plist>

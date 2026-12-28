@@ -1,37 +1,62 @@
 # User guide
 
+## Install on your Mac
+
+Voice Pipes runs on Apple silicon with macOS 14 or later. Connect a microphone for dictation.
+Choose one way to install.
+
+- **Agent.** In Claude Code or OpenAI Codex running on the Mac, ask “Install Voice Pipes on this Mac using
+  https://voicepipes.app/install.md and check dictation setup.” You can share https://voicepipes.app directly.
+  A hosted chat without Mac access can only guide you.
+- **Finder.** Open the [disk image](https://github.com/brancusi/voice-tools-releases/releases/latest/download/Voice-Pipes.dmg),
+  drag **Voice Pipes** into Applications and open it from there. If you open the icon on the disk instead,
+  choose **Install and Open**. If there’s already a copy, **Show in Finder** locates it.
+
 ## Install from a terminal
 
 ```sh
-curl -fsSL https://github.com/brancusi/voice-tools-releases/releases/latest/download/install.sh | bash
+curl -fsSL https://voicepipes.app/install.sh | /bin/bash
 ```
 
-Installs the app (checked: Developer ID and notarized), links `vp`, installs the agent skill and starts the app,
-without asking anything, so an agent can run it too. Options after `bash -s --`: `--apps-dir <dir>`,
-`--bin-dir <dir>`, `--version <x.y.z>`, `--no-skill`, `--no-launch`, `--uninstall` (removes the app, its `vp`
-links and the skill; keeps config, history and keys). macOS still asks for Microphone and Accessibility on first
-launch; those can't be granted from a script.
+The installer verifies the app’s Developer ID and Gatekeeper approval before replacing a copy. It links
+`vp`, sets up the skill, starts Voice Pipes and prints a `check:` command that works even outside `PATH`.
+No administrator password, shell edits or session hook needed. Run it again to repair the app.
+
+Pass options after `/bin/bash -s --`. `--apps-dir <dir>`, `--bin-dir <dir>` and `--version <x.y.z>` choose
+locations and version. `--no-launch` leaves the app closed. `--no-skill` skips the skill and pauses updates
+until `vp agents install`. `--uninstall` removes the app, its command links, managed skill and optional hook.
+It keeps configuration, History, vocabulary, keys, downloaded models and macOS grants. See the
+[install reference](https://voicepipes.app/docs/install).
 
 ## First launch
 
-**Set up Voice Pipes** opens the first time (and whenever a permission is missing until it's finished):
+**Welcome to Voice Pipes** shows what remains in one window. Parakeet and Pocket TTS download in the
+background. The first download needs internet access and totals about 1 GB. No account or API key is required.
 
-1. **Welcome.**
-2. **Permissions:** Microphone (records while you hold or toggle a hotkey) and Accessibility (pastes at the cursor,
-   reads the selection), each with a live status. **Open Settings…** opens the right Privacy & Security page and a
-   small helper beside it; if Voice Pipes isn't in the Accessibility list, drag the helper's icon into the list, then
-   switch it on. The helper closes itself once access is granted.
-3. **Models:** Parakeet (with download progress) and Pocket TTS, downloading in the background from the moment the
-   app starts; closing the window doesn't stop them.
-4. **Keys (optional):** OpenRouter and TypeSafe Jev, pasted the same way as in Setup.
-5. **Try it:** your hotkeys, and a box to dictate into.
+1. Click **Set up microphone** and **Allow**. Already declined? Choose **Open Settings…** and switch on Voice
+   Pipes in **Privacy & Security → Microphone**. If access is restricted, check Screen Time or contact the Mac
+   administrator. **System** follows the Mac’s input. By default the mic stays open with a half-second buffer in
+   memory, except on Bluetooth. To close it between takes, click the mic beside **Tracks** and set
+   **Keep microphone ready → Off**.
+2. Click **Open Accessibility**. Switch on **Voice Pipes** for paste and reading selections. If missing, drag
+   the helper’s app icon into the list or click **+** and choose Voice Pipes from Applications.
+   Only you can approve these permissions. The helper closes when access changes.
 
-**Setup → Run setup again…** reopens it any time.
+When local transcription is ready, hold **Option–Space**, say a sentence and release. The practice box and
+everything else are optional. You can dictate in another app while the local voice is still loading.
+Dictations are saved to local History. Setup offers **Retry** if the model fails to load.
+
+**Not now** closes the guide. Reopen it with **Open main window → Setup → Run setup again…**.
+`vp setup` opens only unfinished setup. `vp setup --check --json` checks without starting or focusing the app.
+A successful check can still say `ready: false`. Follow `next`. `input_available: false` means the selected mic
+and the system fallback are unavailable. Connect one or select an input in macOS **Sound**.
 
 ## Tracks
 
 A **track** is a pipeline: an input, any number of steps, and an output, started by one or more hotkeys. You
-build tracks in **Open main window → Tracks**. Four come by default:
+build tracks in **Open main window → Tracks**. Of the four starters, **Fast dictation** and **Read aloud**
+are enabled on a new Mac. **Clean dictation** and **Quick answer** start off. Add an OpenRouter key under
+**Setup → Connections** and enable them to use the cloud shortcuts. Existing tracks keep their settings.
 
 | Track | Trigger | Pipeline |
 |---|---|---|
@@ -122,13 +147,13 @@ Transcribe, LLM and Speak have one **Model** picker: **On this Mac** first, then
 job (searchable, with prices; refreshed daily or from Setup). Switching a Speak model keeps your speed and keeps
 the voice if the new model has it. You can also type any OpenRouter model id.
 
-On-device models download once on first use and load when the app starts if a track uses them:
+Voice Pipes prepares the models used by enabled tracks at launch. Other models download on demand.
 
 | Model | Kind | Size | Notes |
 |---|---|---|---|
-| Parakeet v3 | transcription | ~460 MB | ~50–150 ms after you stop speaking |
-| Pocket TTS | speech | ~770 MB | Streams: first sound in ~20 ms. 26 voices. CC-BY-4.0 (Kyutai). |
-| Supertonic-3 | speech | ~100 MB + voices | ~80× faster than real time. 10 voices (Female/Male 1–5). OpenRAIL++. |
+| Parakeet v3 | transcription | ~483 MB | ~50–150 ms after you stop speaking |
+| Pocket TTS | speech | ~530 MB | Streams: first sound in ~20 ms. 26 voices. CC-BY-4.0 (Kyutai). |
+| Supertonic-3 | speech | ~169 MB + voices | ~80× faster than real time. 10 voices (Female/Male 1–5). OpenRAIL++. |
 
 ## Vocabulary and Fix words
 
@@ -297,8 +322,7 @@ window is open. About shows the version, your first few hotkeys, **Release notes
 ## Setup
 
 - **Checks** — Microphone, Accessibility, Parakeet, on-device voices, OpenRouter key (validated live), shortcut
-  clashes, track errors. **Fix…** on a permission clears any stale entry macOS kept from an older build, asks
-  again and opens the right Settings page. **Copy diagnostic report** in the Setup toolbar copies the Mac name,
+  clashes, track errors. **Fix…** opens the live permission guide and leaves existing grants in place. **Copy diagnostic report** in the Setup toolbar copies the Mac name,
   app and macOS versions, check results, track names, shortcuts and block types. The button confirms the copy.
   Review the report before sharing it.
 - **Connections** — OpenRouter and TypeSafe (Jev), each with what it's used for and a status (OpenRouter's key is
@@ -330,7 +354,7 @@ window is open. About shows the version, your first few hotkeys, **Release notes
   minute. Same as `[settings.archive] enabled` and `folder` in config.toml. **`vp history archive`** writes the
   whole of History into the archive folder the same way (each day's file whole, so it's safe to run again);
   `--to <folder>` writes a copy anywhere else, app running or not.
-- **Updates** — version and **Check now**. The bar along the bottom of the main window shows the same: the version,
+- **Updates** — version, **Check now** and optional **Enable notifications…**. No notification request at first launch. The bar along the bottom of the main window shows the same: the version,
   *up to date* (hover for when it last checked) with **Check now**, or *x.y.z available* with **Install…**.
   The panel shows the status at the bottom and offers **Install…** at the top when an update is ready.
 
@@ -368,20 +392,26 @@ hotkeys = [{ keys = "option+space", mode = "hold" }]
 
 ## The command line: `vp`
 
-**Setup → Command line and agents → Install command-line tool** (also a step in the setup window) links `vp` (and
-`voicepipes`) into `/usr/local/bin` (macOS asks for your password once) or, if you decline, `~/.local/bin`; from a
-terminal, `vp install` does the same without a password. It's the app's own binary, so it's always the same version.
+An installed copy links `vp` and `voicepipes` automatically. Finder uses `~/.local/bin` on first launch.
+The installer reuses an existing link directory or picks a writable `/usr/local/bin` or `~/.local/bin`.
+**Setup → Command line and agents** shows where. Choose **Reinstall** to repair the links. The skill has its own button.
+If another program owns either name, both names are left alone. Run the bundled command directly:
+
+```sh
+"/Applications/Voice Pipes.app/Contents/MacOS/VoiceTools" --cli setup --json
+```
 
 Run `vp` alone for live state. Output is TOON by default (compact, for agents; `--json` for JSON), long text is
 truncated unless `--full`, errors print on stdout with a code and a hint, and exit codes are 0 (ok), 1 (error),
-2 (bad usage). Nothing prompts. Commands that only read or edit files work without the app; the rest start it in
-the background.
+2 (bad usage). File commands work offline. Most live commands start the app when needed. See the
+[CLI reference](https://voicepipes.app/docs/cli).
 
 | Command | Does |
 |---|---|
 | `vp` | Live state: the app, config health, tracks, what to run next |
 | `vp inputs` | List the app default, the Mac’s current input, device names and microphone tracks. To see the mic recording now, run `vp open menu` and look for **REC**. |
-| `vp status` | Permissions, on-device models, keys (masked), problems |
+| `vp setup [--check]` | Check local dictation and open missing steps. `--check` leaves the app and windows alone. |
+| `vp status` | Permissions, dictation readiness, models, keys (masked), problems |
 | `vp tracks` · `tracks show <id>` · `tracks enable/disable <id>` · `tracks duplicate <id>` | List, inspect, switch tracks on or off (enable refuses a hotkey clash without `--force`), copy one (starts off) |
 | `vp run <id> [--text "…"]` | Run a track. Text (or piped text) starts at its first block that takes text; a microphone track without text records until you stop talking. Prints the final text |
 | `vp say "…" [--model --voice --speed]` | Speak (default Pocket TTS on this Mac) |
@@ -402,24 +432,23 @@ the background.
 | `vp open <target> [--step --route --field --section --track --search --run --word --add --background]` | Show any window, page, block or field: `main`, `menu` (the menu bar panel), `reading`, `track <id>`, `history`, `vocabulary`, `setup`, `onboarding`, `about`, `config`. What it points at flashes; it answers with what's on screen |
 | `vp close <target>` · `vp ui` | Close `main`, `menu`, `reading`, `about`, `onboarding`, an open `sheet`, or `all`; print what's on screen |
 | `vp update` | Check for updates |
-| `vp install` · `vp agents install [--hook]` | Put vp on your PATH; install the agent skill (the app also installs it at launch into every agent folder that exists, unless `vp agents uninstall` was run; that leaves `.agent-skill-off` beside config.toml) |
+| `vp install [--dir <dir>]` · `vp agents install [--hook]` | Link the command or install managed skills. The Claude Code hook is optional. |
+| `vp agents status` · `vp agents print` | Check file ownership and automatic updates or print the current bundled skill. |
 | `vp uninstall [--everything] [--keys] [--yes]` | Remove Voice Pipes (also Setup → Uninstall…). Keeps history, pipes, config and keys by default, so a reinstall runs first-run setup with your pipes in place; without `--yes` it only lists what would go |
 | `vp agents read-aloud [off/long/attention/all]` | What agents read aloud to you unasked |
 
 ## Agents
 
-`vp agents install` (also done by **Install command-line tool**) writes a skill for coding agents into each agent's
-folder that exists: `~/.claude/skills/voice-pipes/` (Claude Code), `~/.codex/skills/voice-pipes/` (Codex) and
-`~/.agents/skills/voice-pipes/`. It teaches them to speak to you (`vp say`), ask you something out loud and use your
-answer (`vp ask`), run your tracks, and edit `config.toml` safely (always `vp config check`, never keys in the file).
-The app keeps installed skills up to date. `vp agents install --hook` also adds a Claude Code session hook that
-shows Voice Pipes' state at the start of each session (your `~/.claude/settings.json` is backed up first);
-`vp agents uninstall` removes both.
+`vp agents install` writes `skills/voice-pipes/SKILL.md` under `~/.claude` for Claude Code and `~/.agents` for
+Codex and compatible agents. The terminal installer does this too. The app in Applications refreshes managed
+skills at launch for agents it finds. Older, unmodified `~/.codex` copies migrate to the shared directory
+to avoid duplicate entries. Edited files and symlinks stay in place. `vp agents status` reports them and
+`vp agents print` gives you the bundled text for comparison. Restart the agent session if needed.
 
-Updates take care of the rest: `vp` is a link to the app's own binary, so it's always the app's version. At each
-launch the app rewrites installed skills that are out of date, installs the skill for agents set up since (if it's
-installed for any agent), points the session hook at the current `vp`, and repoints `vp` links if you moved the app
-(a root-owned link it can't change shows up in Setup → Checks with **Fix…**).
+`vp agents install --hook` optionally adds a Claude Code session summary, backing up `~/.claude/settings.json`
+first. `vp agents uninstall` removes managed files and the Voice Pipes hook. It leaves `.agent-skill-off`
+beside config.toml to pause automatic installation until `vp agents install`. If you move the app, it repairs
+writable command links and refreshes the existing hook. See [agent setup](https://voicepipes.app/docs/agents).
 
 **What agents read aloud.** By default, anything that needs your attention. `vp agents read-aloud off|long|attention|all` (or `[settings.agents] read_aloud` in
 config.toml) tells every agent what to read to you unasked: nothing, long text (summaries, reports), long text plus

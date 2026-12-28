@@ -1,16 +1,16 @@
 ---
 title: "Reading aloud"
 nav: "Reading aloud"
-description: "Follow and steer anything Voice Pipes reads aloud: the read-along card, jumping between sentences, live speed, the HUD's keys and when it takes them, shortcuts, and the same controls from vp and config.toml. Matches Voice Pipes 1.24.0."
+description: "Follow and steer anything Voice Pipes reads aloud: the read-along card, jumping between sentences, live speed, the HUD's keys and when it takes them, shortcuts, and the same controls from vp and config.toml. Matches Voice Pipes 1.25.0."
 order: 5
 ---
 
-Voice Pipes reads aloud for the Read aloud track (⌥R, toggle), the Quick answer track's replies (⌥Q), any track that ends in Speak, `vp say`, the question
+Voice Pipes reads aloud for the Read aloud track (⌥R, toggle), the optional Quick answer track’s replies (⌥Q when enabled), any track that ends in Speak, `vp say`, the question
 in `vp ask`, and agents that use it. Every reading works the same way: the HUD at the bottom of the screen shows it,
 and you can follow the text, jump around, change the speed and stop, with the mouse, the keyboard or `vp`. Nothing
 here brings Voice Pipes to the front: the app you're in stays active.
 
-This page matches Voice Pipes **1.24.0**.
+This page matches Voice Pipes **1.25.0**.
 
 ## Follow along
 

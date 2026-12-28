@@ -658,8 +658,13 @@ struct KeyTag: View {
 }
 
 extension Track {
-    /// Any of its blocks runs on OpenRouter.
-    var usesOpenRouter: Bool { allSteps.contains { $0.kind.usesOpenRouter } }
+    /// Optional cleanup (including Read aloud's branches) works without a provider key.
+    var requiresOpenRouter: Bool {
+        allSteps.contains { step in
+            if case .llm(_, _, .passThrough, _) = step.kind { return false }
+            return step.kind.usesOpenRouter
+        }
+    }
 }
 
 /// The on/off switch in the palette (the system one is grey and white): on, a purple track with an on-accent knob;

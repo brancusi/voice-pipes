@@ -9,16 +9,19 @@ Hover over the Voice Pipes icon in the Mac menu bar to see the current input. Cl
 or run `vp open menu`. The microphone is beside **Tracks**.
 
 <figure class="panel-guide">
-  <img src="/images/menu-bar.png" width="360" height="317" alt="Sundown panel with the MacBook Pro microphone beside Tracks, shortcuts at the right and Open main window below." />
+  <img src="/images/menu-bar.png" width="360" height="317" alt="Sundown panel with Fast dictation and Read aloud active. Clean dictation and Quick answer have outlined squares for disabled shortcuts." />
   <img src="/images/microphones.png" width="360" height="383" alt="Daylight dropdown with System default checked, three example devices and the microphone readiness control." />
-  <figcaption>Voice Pipes 1.24.0 in Sundown and Daylight. Your device names and tracks will vary.</figcaption>
+  <figcaption>Voice Pipes 1.25.0 in Sundown and Daylight with example devices and the default tracks.</figcaption>
 </figure>
+
+On new installs **Fast dictation** and **Read aloud** have active shortcuts. **Clean dictation** and
+**Quick answer** start off. Add an [OpenRouter key](/setup#openrouter) before enabling either cloud track.
 
 ## Choose an input
 
 Click the mic name. **System default** follows the input selected in macOS. The name underneath tells you
-which mic that is. To keep Voice Pipes on a particular mic, choose its name instead. Your other apps keep
-their own settings.
+which mic that is. If `vp inputs` reports `system` as disconnected, select an input in System Settings → Sound or connect a mic.
+To keep Voice Pipes on a particular mic, choose its name instead. Your other apps keep their own settings.
 
 The checkmark shows your saved choice. The label beside **Tracks** tells you what Voice Pipes is using.
 

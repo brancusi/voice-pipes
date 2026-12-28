@@ -1,49 +1,48 @@
 # Voice Pipes
 
-A macOS menu bar app for voice: dictate into any app, have text read aloud, or ask questions — each as a
-**track**, a hotkey-triggered pipeline of building blocks you assemble yourself.
-
-```
-⌥ Space (hold)      Mic → Parakeet v3 (on this Mac) → Fix words → Paste             ~50–150 ms after you let go
-⌥ ⇧ Space (toggle)  Mic → MAI-Transcribe-2 → Fix words → Claude Haiku cleanup → Paste  (OpenRouter)
-⌥ R (toggle)        Selection / page / clipboard → Branch · Jev → Speak (Pocket TTS)    pause/resume with ⌥ R
-```
-
-Every block is swappable: transcription on this Mac or any OpenRouter model, cleanup with any LLM, speech from
-on-device models, macOS voices or any OpenRouter voice, plus HTTP requests, templates, paste, copy and more.
-
-Apple silicon, macOS 14 or later. Self-updating.
+Hold **Option–Space**, talk and release to paste at your cursor. Select text and press **Option–R** to hear
+it. Both work on your Mac without an account or an API key. Apple silicon and macOS 14 or later required.
 
 ## Install
 
-1. Download **[Voice-Pipes.dmg](https://github.com/brancusi/voice-tools-releases/releases/latest/download/Voice-Pipes.dmg)**
-   (always the latest), open it, and drag **Voice Pipes** onto **Applications**.
-2. Open it. It's signed with a Developer ID and notarized by Apple, so it opens like any other app, and lives in the
-   menu bar.
-3. The first time, **Set up Voice Pipes** walks you through it: Microphone and Accessibility (with a helper you can
-   drag into Privacy & Security if the app isn't listed), the on-device models downloading in the background, and
-   optional **OpenRouter** / **TypeSafe Jev** keys (stored in the Keychain). **Setup → Run setup again…** reopens it.
-4. Optional: System Settings → General → Login Items → add Voice Pipes.
+**With Claude Code or OpenAI Codex**, paste this into a local Mac session:
 
-**From a terminal** (or for an agent): the app, the `vp` command and the agent skill in one go, no prompts:
-
-```sh
-curl -fsSL https://github.com/brancusi/voice-tools-releases/releases/latest/download/install.sh | bash
+```
+Install Voice Pipes on this Mac using https://voicepipes.app/install.md and check dictation setup.
 ```
 
-It downloads the latest DMG, refuses anything not signed by Voice Pipes' Developer ID and notarized, installs to
-`/Applications` (or `~/Applications`), links `vp`, installs the skill for Claude Code, Codex and `~/.agents`, and
-starts the app. Options go after `bash -s --`: `--apps-dir`, `--bin-dir`, `--version 1.6.2`, `--no-skill`,
-`--no-launch`, and `--uninstall` (keeps your config and history). Run it again to reinstall or repair.
+The [agent guide](website/public/install.md) works from the website before the agent has the skill.
+Only a session with access to your Mac can install the app.
 
-It checks for updates every 5 minutes; when one is out the panel offers **Install…**. Permissions carry over
-between versions.
+**With Finder**, [download the disk image](https://github.com/brancusi/voice-tools-releases/releases/latest/download/Voice-Pipes.dmg),
+drag **Voice Pipes** to **Applications** and open it from there.
+
+**With Terminal**, install the signed app, `vp` command and skill in one go:
+
+```sh
+curl -fsSL https://voicepipes.app/install.sh | /bin/bash
+```
+
+### Two permissions
+
+1. Choose **Set up microphone** and click **Allow**. The system input stays ready with a half-second buffer
+   in memory. Bluetooth mics open on demand. Choose **Keep microphone ready → Off** to release the mic between takes.
+2. Choose **Open Accessibility**. Turn on **Voice Pipes** so it can paste and read selections. If it’s missing,
+   drag the helper’s icon into the list or click **+** and select Voice Pipes in Applications.
+
+The first launch downloads about 1 GB for Parakeet and Pocket TTS in the background.
+Once **Ready to dictate** appears you can try the practice
+box or close the window. Check with `vp setup --check --json`. See the [illustrated walkthrough](https://voicepipes.app/setup)
+and [install options](docs/user-guide.md#install-from-a-terminal).
+
+A track is a shortcut and a series of steps. Start with local dictation or speech, change individual blocks,
+or build your own. New installs leave **Clean dictation** and **Quick answer** off. Add an OpenRouter key
+and enable those shortcuts only if you want cloud models. Existing tracks keep their settings.
 
 ## Config and the command line
 
 Tracks, hotkeys and settings live in `~/.config/voice-pipes/config.toml` (commented TOML with a JSON Schema; saves
-apply within a second), the vocabulary in `vocabulary.toml` beside it. `vp`, the command-line tool (Setup → Install
-command-line tool), runs tracks, speaks, listens, transcribes and manages keys, config and history, agent-first
+apply within a second), the vocabulary in `vocabulary.toml` beside it. `vp`, the command-line tool (Setup → Command line and agents), runs tracks, speaks, listens, transcribes and manages keys, config and history, agent-first
 (TOON output, `help[]` hints). An agent skill teaches Claude Code, Codex and others to use it. See the
 [user guide](docs/user-guide.md#the-config-file).
 
@@ -75,6 +74,7 @@ command-line tool), runs tracks, speaks, listens, transcribes and manages keys, 
 
 ```sh
 DEV=1 ./build.sh           # → build/Voice Pipes.app, for local iteration
+python3 Tools/check_setup.py # offline smoke tests in a disposable home
 ./build.sh                 # → dist/Voice-Pipes-<VERSION>-arm64.zip
 ```
 
@@ -87,8 +87,8 @@ Microphone and Accessibility again and has its own Keychain entries.
 ## Repositories
 
 - [`brancusi/voice-pipes`](https://github.com/brancusi/voice-pipes) — this source.
-- [`brancusi/voice-tools-releases`](https://github.com/brancusi/voice-tools-releases) (public) — release zips and
-  the update feed only.
+- [`brancusi/voice-tools-releases`](https://github.com/brancusi/voice-tools-releases) (public) — signed app ZIPs, disk images,
+  terminal installer and update feed.
 
 ## License
 
@@ -96,6 +96,6 @@ MIT — see [LICENSE](LICENSE). Bundled dependencies and fonts keep their own li
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). 
 ## Third-party models
 
-Voice Pipes downloads its on-device models on first use; none are bundled. Parakeet TDT v3 (NVIDIA, CC-BY-4.0),
+Voice Pipes downloads models for the enabled starters at launch and others on demand. No models are bundled. Parakeet TDT v3 (NVIDIA, CC-BY-4.0),
 Pocket TTS (Kyutai, CC-BY-4.0) and Supertonic-3 (OpenRAIL++), via [FluidAudio](https://github.com/FluidInference/FluidAudio)'s
 Core ML conversions. Check each licence before commercial use.

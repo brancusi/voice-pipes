@@ -194,11 +194,11 @@ else. You're the one holding the remote.
 ## Try it
 
 The read-along card and live speed arrived in 1.6.4; jumping to a sentence and the running word cursor in 1.6.5.
-If you already have Voice Pipes, update from the menu bar panel and the skill updates with it. If you don't, one
+If you already have Voice Pipes, update from the menu bar panel and managed skills update with it. If you don't, one
 line installs the app, `vp` and the skill:
 
 ```sh
-curl -fsSL https://github.com/brancusi/voice-tools-releases/releases/latest/download/install.sh | bash
+curl -fsSL https://voicepipes.app/install.sh | /bin/bash
 ```
 
 Then finish a long job with your agent and say "read me the summary". The [agents guide](/docs/agents) has the

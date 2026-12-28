@@ -13,7 +13,7 @@ const rows = [
   [
     'DATA',
     'c-purple',
-    'Tracks and vocabulary are commented TOML in ~/.config/voice-pipes; history is JSON in Application Support. Edit them, back them up, clear them.',
+    'Tracks and vocabulary live in ~/.config/voice-pipes. History is a local SQLite database in Application Support.',
   ],
   [
     'CLOUD',
@@ -29,7 +29,8 @@ const rows = [
       <span class="eyebrow">On your Mac</span>
       <h2 class="display h2">home on the range</h2>
       <p class="lede">
-        The fast path never leaves your machine. Cloud models are there when you pick them, with your own keys.
+        Fast dictation runs on your Mac. By default a non-Bluetooth mic stays open with a half-second buffer in memory.
+        To release it between takes, choose <a href="/docs/menu-bar">Keep microphone ready → Off</a>.
       </p>
     </div>
     <div class="card list list--rows">
@@ -40,7 +41,7 @@ const rows = [
             <span class="row-text">
               {text}
               {label === 'KEYS' && ' '}
-              {label === 'KEYS' && <a href="/setup">Where to get each key →</a>}
+              {label === 'KEYS' && <a href="/setup#what-needs-a-key">Where to get each key →</a>}
             </span>
           </div>
         ))

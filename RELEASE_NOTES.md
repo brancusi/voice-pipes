@@ -1,5 +1,10 @@
 Voice Pipes (formerly Voice Tools): a menu bar app that runs tracks, hotkey-triggered pipelines for dictation and read-aloud.
 
+**1.25.0**
+- **Start dictating with two permissions.** Open Voice Pipes from Applications, allow the microphone and switch on Accessibility. A small window gives you the app icon to drag into the list. Try holding Option–Space right there, or go straight to your own app.
+- **Get started with Claude Code or Codex.** Ask your agent to install Voice Pipes using `https://voicepipes.app/install.md`. The installer checks the signed app, sets up `vp` and the skill, and opens any missing steps. `vp setup --check` reports what still needs attention.
+- **Keep setup local.** Fast dictation and Read aloud work without a key. New installs leave cloud shortcuts off and let you opt into update notifications later. Existing tracks, edited skills and shared skill links stay yours.
+
 **1.24.0**
 - **Pick a mic without leaving the panel.** Click the mic beside **Tracks** to see the system input, connected devices and **Keep microphone ready** together in your theme. Use ↑ and ↓ to browse, Return to choose and Esc to close the list.
 - **Read shortcuts at a glance.** Larger, spaced symbols separate the modifiers from the key. An outlined square means the track’s shortcuts are off. Hover over a track to see every shortcut spelled out.

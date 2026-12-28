@@ -5,7 +5,7 @@ import InstallLine from './InstallLine.astro';
 import CopyCode from './CopyCode.astro';
 
 const commands = [
-  ['vp', 'live state: the app, your config, your tracks'],
+  ['vp setup --check', 'check dictation without opening a window'],
   ['vp say "Tests passed."', 'speak, on your Mac'],
   ['vp ask "Staging or production?"', 'ask out loud, print the answer'],
   ['vp run <track> --text "…"', 'send text through a track'],
@@ -34,8 +34,8 @@ const commands = [
         <pre class="term-body term-install" data-copy><code><span class="c-muted" aria-hidden="true">$ </span><InstallLine /></code></pre>
       </div>
       <p class="small">
-        It checks the download is signed by Voice Pipes' developer and notarized by Apple, and asks nothing, so an agent
-        can run it. macOS still asks you for Microphone and Accessibility on the first launch.
+        The installer verifies the app’s signature and checks it with Gatekeeper. It opens setup if you need it.
+        Only you can allow Microphone and Accessibility.
       </p>
       <div class="actions">
         <a class="btn btn-p" href="/docs/install">Install guide</a>

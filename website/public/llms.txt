@@ -3,12 +3,17 @@
 > A Mac menu bar app (Apple silicon, macOS 14+): hold a hotkey, talk, and your words appear where you're typing,
 > transcribed on the Mac. It also reads text aloud and runs voice pipelines. `vp` is its agent-first command line.
 
+## Install on this Mac
+
+- [Agent install guide for Claude Code and Codex](https://voicepipes.app/install.md) — start here when asked to install Voice Pipes. Requires local Mac access. Run the signed app's setup, leave both permission decisions to the user and verify with `vp setup --check --json`. No keys, account, hook or test recording needed.
+- [Download, drag and grant permissions](https://voicepipes.app/setup)
+
 ## Docs
 
 - [Menu bar, microphone selection and readiness](https://voicepipes.app/docs/menu-bar)
-- [Install from a terminal](https://voicepipes.app/docs/install)
+- [Install, repair or uninstall](https://voicepipes.app/docs/install)
 - [The vp command](https://voicepipes.app/docs/cli)
 - [config.toml: tracks and settings](https://voicepipes.app/docs/config)
 - [Reading aloud: follow and steer it](https://voicepipes.app/docs/reading)
 - [vp for agents](https://voicepipes.app/docs/agents)
-- [Key setup (OpenRouter, TypeSafe Jev)](https://voicepipes.app/setup)
+- [Key setup (OpenRouter, TypeSafe Jev)](https://voicepipes.app/setup#what-needs-a-key)

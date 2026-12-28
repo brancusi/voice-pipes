@@ -23,6 +23,9 @@ final class ModelDownloads {
             }
         }
 
+        /// Match the download bar's decimal MB in Setup, diagnostics and model pickers.
+        var sizeLabel: String { "\(Int((Double(totalBytes) / 1_000_000).rounded())) MB" }
+
         /// The folder FluidAudio downloads it into.
         var folder: URL {
             let home = FileManager.default.homeDirectoryForCurrentUser
@@ -88,7 +91,7 @@ final class ModelDownloads {
                 // earlier, it's waiting on the network (FluidAudio retries stalled downloads itself).
                 let still = now.timeIntervalSince(unchangedSince) > 1.5
                 current.preparing = current.fraction >= 0.9 && still
-                current.waiting = !current.preparing && still && current.bytes > 0
+                current.waiting = !current.preparing && still
                 if current.preparing { current.fraction = max(current.fraction, 0.99) }
                 if current != self.status[model] { self.status[model] = current }
                 try? await Task.sleep(for: .milliseconds(300))

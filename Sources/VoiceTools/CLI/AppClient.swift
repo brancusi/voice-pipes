@@ -25,9 +25,15 @@ enum AppClient {
             }
         }
         guard let fd else {
-            throw Failure(code: "app_not_running", message: "Voice Pipes isn't running.", hint: "open -a \"Voice Pipes\"")
+            throw Failure(code: "app_not_running", message: "Voice Pipes isn't running.",
+                          hint: cmd == "setup" ? "vp setup" : "open -a \"Voice Pipes\"")
         }
         defer { close(fd) }
+        if cmd == "setup" {
+            // Readiness is a short query. Never strand an installer behind an unresponsive app.
+            var timeout = timeval(tv_sec: 10, tv_usec: 0)
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        }
         var line = try JSONSerialization.data(withJSONObject: ["cmd": cmd, "args": args])
         line.append(0x0A)
         _ = line.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
@@ -48,6 +54,11 @@ enum AppClient {
                 }
             }
             let n = read(fd, &chunk, chunk.count)
+            if n < 0 && errno == EINTR { continue }
+            if n < 0 && errno == EAGAIN && cmd == "setup" {
+                throw Failure(code: "setup_timeout", message: "Voice Pipes did not answer the setup check.",
+                              hint: "Let the app finish starting, then run vp setup --check.")
+            }
             if n <= 0 { throw Failure(code: "app_closed", message: "Voice Pipes closed the connection.", hint: "vp status") }
             buffer.append(contentsOf: chunk[0..<n])
         }

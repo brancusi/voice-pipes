@@ -37,7 +37,7 @@ enum Diagnostics {
         if !CLIMaintenance.brokenLinks.isEmpty {
             checks.append(Check(level: .warning, title: "vp points at a moved app",
                                 detail: CLIMaintenance.brokenLinks.map(\.path).joined(separator: ", ")
-                                    + " still lead to where Voice Pipes used to be. Fix… links them here (macOS asks for your password).",
+                                    + " still lead to the old app. Make the links writable and click Fix to retry.",
                                 fix: .relinkCLI))
         }
         let tracks = app.store.tracks.filter(\.enabled)
@@ -48,15 +48,18 @@ enum Diagnostics {
             case .authorized:
                 checks.append(Check(level: .ok, title: "Microphone", detail: "Allowed"))
             case .notDetermined:
-                checks.append(Check(level: .info, title: "Microphone", detail: "macOS will ask the first time you dictate."))
+                checks.append(Check(level: .info, title: "Microphone", detail: "Click Fix to set up your microphone.", fix: .microphoneSettings))
             default:
                 checks.append(Check(level: .problem, title: "Microphone blocked",
-                                    detail: "Click Fix to have macOS ask again.",
+                                    detail: "Click Fix to check microphone access.",
                                     fix: .microphoneSettings))
             }
-            let missing = Set(tracks.filter { $0.steps.first?.kind.isMicrophone == true }.map(app.input(for:)))
-                .filter { !AudioInputs.isConnected($0) }.sorted()
-            if !missing.isEmpty {
+            let used = Set(tracks.filter { $0.steps.first?.kind.isMicrophone == true }.map(app.input(for:)))
+            let missing = used.filter { !AudioInputs.isConnected($0) }.sorted()
+            if used.contains(where: { AudioInputs.resolve($0) == nil }) {
+                checks.append(Check(level: .warning, title: "No microphone available",
+                                    detail: "Connect a microphone or choose an input in System Settings → Sound."))
+            } else if !missing.isEmpty {
                 checks.append(Check(level: .info, title: missing.count == 1 ? "\(missing[0]) isn't connected" : "\(missing.count) mics aren't connected",
                                     detail: "Tracks that use \(missing.count == 1 ? "it" : missing.joined(separator: ", ")) record from \(AudioInputs.label(AudioInputs.system)) until it's back."))
             }
@@ -65,13 +68,13 @@ enum Diagnostics {
         checks.append(AXIsProcessTrusted()
             ? Check(level: .ok, title: "Accessibility", detail: "Allowed (paste and read selected text)")
             : Check(level: .problem, title: "Accessibility needed",
-                    detail: "Needed to paste and to read selected text. Click Fix, then switch Voice Pipes on in the list that opens.",
+                    detail: "For pasting and reading selected text. Click Fix to open the setup guide.",
                     fix: .accessibilitySettings))
 
         if steps.contains(where: { if case .parakeet = $0 { true } else { false } }) {
             switch app.parakeetState {
             case .ready: checks.append(Check(level: .ok, title: "Parakeet v3", detail: "Loaded on this Mac"))
-            case .loading: checks.append(Check(level: .info, title: "Parakeet v3", detail: "Loading (first run downloads ~460 MB)…"))
+            case .loading: checks.append(Check(level: .info, title: "Parakeet v3", detail: "Loading (first run downloads about \(ModelDownloads.Model.parakeet.sizeLabel))…"))
             case .notLoaded: checks.append(Check(level: .info, title: "Parakeet v3", detail: "Loads on first use"))
             case .failed(let error): checks.append(Check(level: .problem, title: "Parakeet v3 failed", detail: error))
             }
@@ -93,10 +96,12 @@ enum Diagnostics {
         // a missing key is information, not a problem that turns the menu bar icon into a warning.
         if steps.contains(where: \.usesOpenRouter) {
             if !app.hasOpenRouterKey {
-                let names = tracks.filter { $0.allSteps.contains { $0.kind.usesOpenRouter } }.map(\.name)
-                checks.append(Check(level: .info, title: "No OpenRouter key (optional)",
-                                    detail: "\(names.joined(separator: ", ")) \(names.count == 1 ? "uses" : "use") cloud models and won't run until you add one in Setup → OpenRouter. Everything else works without it.",
-                                    fix: .editTracks))
+                let names = tracks.filter(\.requiresOpenRouter).map(\.name)
+                if !names.isEmpty {
+                    checks.append(Check(level: .info, title: "No OpenRouter key (optional)",
+                                        detail: "\(names.joined(separator: ", ")) \(names.count == 1 ? "uses" : "use") cloud models and won't run until you add one in Setup → OpenRouter. Everything else works without it.",
+                                        fix: .editTracks))
+                }
             } else {
                 switch await OpenRouterClient.shared.validateKey() {
                 case .valid: checks.append(Check(level: .ok, title: "OpenRouter", detail: "Key valid"))
@@ -148,9 +153,6 @@ enum Diagnostics {
         return lines.joined(separator: "\n")
     }
 
-    /// Fixes a missing permission in one click. An entry left by an older build (signed differently) shows as
-    /// switched on but doesn't apply to this one, and macOS won't ask again while it exists, so clear this app's
-    /// entry first; macOS then asks afresh and lists the app as it is now.
     /// config.toml / vocabulary.toml problems: one check for errors (the file isn't applied) and one for warnings.
     static func configChecks(_ issues: [ConfigIssue], file: URL) -> [Check] {
         let name = file.lastPathComponent
@@ -168,38 +170,5 @@ enum Diagnostics {
                                 detail: warnings.prefix(3).map(\.description).joined(separator: "\n"), fix: .openConfig))
         }
         return checks
-    }
-
-    static func fix(_ fix: Check.Fix) async {
-        switch fix {
-        case .openConfig:
-            NSWorkspace.shared.open(ConfigPaths.config)
-        case .relinkCLI:
-            CLIMaintenance.fix()
-        case .accessibilitySettings:
-            resetPermission("Accessibility")
-            TextCapture.promptForAccessibility()
-            openSettings("Privacy_Accessibility")
-        case .microphoneSettings:
-            resetPermission("Microphone")
-            if await !AVCaptureDevice.requestAccess(for: .audio) { openSettings("Privacy_Microphone") }
-        case .editTracks:
-            break
-        }
-    }
-
-    private static func resetPermission(_ service: String) {
-        guard let id = Bundle.main.bundleIdentifier else { return }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
-        process.arguments = ["reset", service, id]
-        try? process.run()
-        process.waitUntilExit()
-    }
-
-    private static func openSettings(_ anchor: String) {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
-            NSWorkspace.shared.open(url)
-        }
     }
 }

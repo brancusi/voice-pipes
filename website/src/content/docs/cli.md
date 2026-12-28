@@ -1,7 +1,7 @@
 ---
 title: "The vp command"
 nav: "CLI reference"
-description: "Every vp command with its options, inputs, outputs and errors, how vp talks to the app, and TOON and JSON output. Matches Voice Pipes 1.24.0."
+description: "Every vp command with its options, inputs, outputs and errors, how vp talks to the app, and TOON and JSON output. Matches Voice Pipes 1.25.0."
 order: 3
 ---
 
@@ -9,47 +9,34 @@ order: 3
 manage the config, vocabulary, keys and history. It is built to be driven by agents as well as people: compact
 output, next-step hints, errors on stdout, and no prompts. Not installed yet? See [Install](/docs/install).
 
-This page matches Voice Pipes **1.24.0**. On your Mac, `vp help` lists the commands and `vp <command> --help` shows
+This page matches Voice Pipes **1.25.0**. On your Mac, `vp help` lists the commands and `vp <command> --help` shows
 one command's usage and flags.
 
 ## At a glance
 
+Start with a quiet check. These commands leave the app, microphone, clipboard and preferences alone.
+
 ```sh
-# Live state, then the details
-vp
-vp status
-
-# Speak; ask out loud and print the spoken answer
-vp say "Tests passed."
-vp ask "Deploy to staging or production?"
-
-# Read a long text with the follow-along card, then steer it from another shell
-vp open reading
-printf '%s' "$SUMMARY" | vp say
-vp speed 1.4
-vp next
-
-# Send text through a track (Clean dictation then pastes it at your cursor)
-vp run clean-dictation --text "um so the build is uh green"
-git log -1 --format=%s | vp run read-aloud
-
-# Transcribe a file on this Mac, see recent runs and one run's log, check the config
-vp transcribe memo.m4a
-vp history --limit 5
-vp history show 1
+vp setup --check --json
 vp config check
-
-# Search every run you've ever made; keep it all as Markdown, a file a day
-vp history --search "release notes" --since 7d
-vp history archive --to ~/Documents/dictation
-
-# What agents read aloud to you unasked, and when the HUD takes the keyboard
-vp agents read-aloud attention
-vp reading keys hover
+vp agents status --json
 ```
 
-The track ids above are the starter tracks'; `vp tracks` lists yours. Clean dictation's cleanup step uses an
-OpenRouter model, so it needs your [OpenRouter key](/setup#openrouter).
+If the app is closed, run `vp setup` to start it. Follow `next` and check `ready` before trying dictation.
+If your shell can’t find `vp`, use the [full path](/docs/install#link-vp-to-an-app-you-already-have).
+
+Choose a command for what you want to do. The examples below are independent. Replace any `<placeholder>`
+with your value. Square brackets mark optional arguments.
+
+| Goal | Command | What happens |
+| --- | --- | --- |
+| See shortcuts | `vp tracks` | Lists the tracks in your configuration |
+| Transcribe a recording | `vp transcribe memo.m4a` | Uses Parakeet on this Mac |
+| Read a sentence | `vp say "Tests passed." --model pocket` | Speaks through your Mac’s audio output |
+| Ask a question | `vp ask "Which branch?"` | Speaks, then records and transcribes your reply |
+| Follow a long reading | `vp open reading` | Opens the read-along card for the next reading |
+| Inspect a run | `vp history show 1` | Shows the most recent run, including its text |
+| See when agents speak | `vp agents read-aloud` | Shows your standing preference |
 
 ## How vp works with the app
 
@@ -67,10 +54,10 @@ running, `vp` starts it in the background, without taking focus, and waits up to
 | `config` (show, path, check, schema, backups, restore, open) | `auth`, `secret` |
 | `voices` for `pocket` and `supertonic` | `open`, `close`, `ui`, `update` |
 | `reading` (edits config.toml) | |
-| `inputs` | |
+| `inputs` | `setup` |
 | `install`, `agents` (including `read-aloud`, which edits config.toml) | |
 
-`vp speed`, `vp next` and `vp prev` are the exceptions: they change what's playing, so they never start the app and
+`vp setup --check`, `vp speed`, `vp next` and `vp prev` never start the app. They
 fail with `app_not_running` when it isn't running. Commands that edit config.toml (`tracks enable`, `tracks duplicate`, `reading`,
 `agents read-aloud`, `config restore`) work with the app closed; a running app picks the change up within a second.
 
@@ -104,7 +91,7 @@ vp --version
 ```
 
 ```text
-version: 1.24.0
+version: 1.25.0
 ```
 
 ## Errors and exit codes
@@ -187,6 +174,41 @@ vp
 Live state, without starting the app: the binary's path, whether the app is running (and its version), the config
 file's health, your tracks as a table (`id`, `name`, `hotkeys`, `enabled`) and what to run next. Start here.
 
+### vp setup
+
+```sh
+vp setup --json
+```
+
+To check again without opening a window, run
+
+```sh
+vp setup --check --json
+```
+
+`vp setup` starts Voice Pipes and opens the permission guide if a step is missing. A stalled setup query returns `setup_timeout` after ten seconds without a response. `--check` only reads
+the running app. It leaves focus alone and returns `app_not_running` if the app is closed. Neither records.
+`vp open setup` opens the main settings page instead.
+
+Exit zero means the request succeeded. Check `ready` for the outcome. `next` gives the next action.
+The report includes the running app `version`, `microphone` (`not_requested`, `denied`, `restricted` or `allowed`), `accessibility`
+(`required` or `allowed`), `input_available`, `config_valid`, model progress in `parakeet` and, when available,
+`track` and `shortcut`. It checks for a local microphone → Parakeet → optional Fix words → Paste track.
+Cloud keys and speech models are optional.
+
+| `state` | Next action |
+| --- | --- |
+| `microphone` | Allow the macOS request or turn the app on in Microphone settings |
+| `restricted` | Check Screen Time or ask the Mac administrator |
+| `accessibility` | Turn on Voice Pipes in Accessibility. Drag the helper’s icon into the list if needed. |
+| `config` | Run `vp config check` before editing |
+| `track` | Check `vp tracks` for an enabled local dictation track |
+| `shortcut` | Finish editing shortcuts or choose an available trigger |
+| `no_input` | Connect or select an input. Check `vp inputs`. |
+| `loading` | Leave the app running. Check again quietly after a few seconds. |
+| `failed` | Check network access and choose **Retry** |
+| `ready` | Use the shortcut in `next` if you want to try dictation |
+
 ### vp status
 
 ```sh
@@ -195,7 +217,7 @@ vp status
 
 With the app running: `app` (version), `permissions` (microphone and accessibility), `models` (the on-device
 models), `keys` (each provider, whether it's set, the masked key), `checks` (counts of ok, info, warn and fail),
-`problems` (each warning or failure with its detail), `config` health and, during a run, `running`.
+`setup` (the [dictation checks](#vp-setup) without the separate `version` and `parakeet` fields), `problems` (warnings and failures), `config` health and, during a run, `running`.
 
 Without the app it doesn't start it; it reports the config instead:
 
@@ -204,13 +226,13 @@ app: not running
 config: ~/.config/voice-pipes/config.toml · ok
 tracks: 4
 help[2]:
-  Run `open -a "Voice Pipes"` (or any command that needs it starts it)
+  Run `vp setup` (start the app and check dictation)
   Run `vp config check`
 ```
 
 ### vp tracks
 
-```sh
+```text
 # Every track: id, name, hotkeys, enabled
 vp tracks
 
@@ -260,10 +282,16 @@ Runs a track and prints the final text, the track and the total time in `ms`.
 - How it ran lands in History: `vp history show 1` prints each block's time and output, which branch or route Jev
   picked, and what the run used and cost.
 
+Check `vp tracks show <id>` before running a custom track. Turning a shortcut off still allows an explicit
+run. The starter Read aloud track speaks the supplied sentence. With optional cloud keys, it can route or
+rewrite text before speaking.
+
 ```sh
-vp run clean-dictation --text "so um the deploy is uh done"
-git log -1 --format=%s | vp run read-aloud
+vp run read-aloud --text "The blue notebook is on the desk."
 ```
+
+The optional Clean dictation track can send text to OpenRouter and paste the result. Use it only if you
+want both actions and have an [OpenRouter key](/setup#openrouter).
 
 ### vp say
 
@@ -276,7 +304,7 @@ Pocket TTS on your Mac. `supertonic` is the other on-device model, `macos` uses 
 speech model id (for example `provider/model`) uses your OpenRouter key and is paid. `--speed` runs from 0.6 to 2.0
 (default 1.0). `vp voices --model <model>` lists the voices.
 
-```sh
+```text
 vp say "Build passed. Three files changed."
 vp say --model supertonic --speed 1.2 "Done."
 cat notes.txt | vp say
@@ -412,7 +440,7 @@ Prints `text`, `seconds` of audio and `ms`. The file never leaves the Mac unless
 
 ### vp stop, vp pause, vp resume
 
-```sh
+```text
 # Stop speaking, recording or a run that's processing; answers stopped: true or false
 vp stop
 
@@ -438,7 +466,7 @@ Changes the speed of what's being read aloud, on the spot, with every kind of vo
 It rounds to tenths, like the **−** and **+** on the follow-along card. Fails with `not_speaking` when nothing is
 being read, `bad_value` outside 0.6 to 2.0, and `app_not_running` when the app isn't running (it never starts it).
 
-```sh
+```text
 # From another shell while vp say is reading
 vp speed 1.4
 vp speed 0.8
@@ -446,7 +474,7 @@ vp speed 0.8
 
 ### vp next, vp prev
 
-```sh
+```text
 # Jump to the next sentence of what's being read, or back one
 vp next
 vp prev
@@ -458,7 +486,7 @@ with `not_speaking` when nothing is being read and `app_not_running` when the ap
 
 ### vp reading
 
-```sh
+```text
 # How readings are steered from the keyboard: when the HUD takes the keys, and which keys
 vp reading
 
@@ -500,7 +528,7 @@ error).
 
 ### vp history
 
-```sh
+```text
 # Recent runs, newest first
 vp history [--limit <n> | --all] [--track <id>] [--search <text>] [--since 30m|2h|3d]
 
@@ -548,7 +576,7 @@ rewrites the same files, so nothing is duplicated.
 
 ### vp vocab
 
-```sh
+```text
 # The words Fix words corrects
 vp vocab
 
@@ -569,7 +597,7 @@ training, where you say the word a few times; it needs the app and you.
 
 ### vp config
 
-```sh
+```text
 # Paths, health, appearance, number of tracks
 vp config
 
@@ -620,7 +648,7 @@ vp inputs
 when available. Each device has an `input` name, a readiness or Bluetooth `note`, a `connected` flag and the
 `tracks` whose Microphone blocks use it. A disconnected named mic falls back to the system input.
 
-The list describes the configuration. To see the mic actually recording, run `vp open menu` and look for **REC**.
+The `system` row has `connected: false` if macOS has no default input. The list describes the configuration. To see the mic actually recording, run `vp open menu` and look for **REC**.
 Click the name to [choose a microphone](/docs/menu-bar#choose-an-input). A block’s own `input` takes priority
 over the app default. See [config.toml](/docs/config#settings).
 
@@ -634,7 +662,7 @@ The voices for a speech model (default `pocket`): `id`, `name` and which is the 
 
 ### vp auth
 
-```sh
+```text
 # Each provider: set or not, the masked key, what it's for
 vp auth
 
@@ -661,7 +689,7 @@ training); `jev` and `or` work as aliases. Only OpenRouter has a browser sign-in
 
 ### vp secret
 
-```sh
+```text
 # The names you've set (never the values)
 vp secret
 
@@ -677,7 +705,7 @@ body as `${secret:notes}`. Names use letters, digits, dashes and underscores.
 
 ### vp open, vp close, vp ui
 
-```sh
+```text
 # The main window
 vp open
 
@@ -719,6 +747,10 @@ open block and the focused field. No screen recording or Accessibility access is
 | `about` | Version, shortcuts, release notes and updates |
 | `config` | Opens config.toml in your editor |
 
+The welcome window follows live readiness. `welcome`, `permissions` and `try` open that guide.
+The older `models`, `keys` and `agents` step names go to the On this Mac, Connections and Command line and agents
+sections of Setup.
+
 `--background` shows a window without taking the keyboard from the app you're in. `vp close` takes `main`, `menu`,
 `reading`, `about`, `onboarding`, `sheet` (an open sheet) or `all`. `vp ui` also reports `reading` (`open`, `closed`,
 or `open (shows when reading aloud)`) and, while something is read aloud, its `speed`.
@@ -738,7 +770,7 @@ offers **Install…**.
 vp install [--dir <path>]
 ```
 
-Links `vp` and `voicepipes` into `/usr/local/bin` if it's writable, else `~/.local/bin`, or `--dir`. Prints the
+Reuses the existing link directory, then tries a writable `/usr/local/bin` or `~/.local/bin`. `--dir` chooses a directory for `vp` and `voicepipes`. Prints the
 links, their `target` and whether the folder is `on_path`. It never replaces another program's file. See
 [Install](/docs/install#link-vp-to-an-app-you-already-have).
 
@@ -749,7 +781,7 @@ vp uninstall [--everything] [--keys] [--yes]
 ```
 
 Removes Voice Pipes from this Mac. Without `--yes` it only lists what would be removed and what kept. With it, it
-quits the app, then removes the on-device models, caches, the agent skill (and Claude Code session hook), the `vp`
+quits the app, then removes the on-device models, caches, managed agent skills (and the Voice Pipes session hook), the `vp`
 links, resets Voice Pipes' Microphone and Accessibility permissions and its setup state, and moves the app to the
 Trash. Your dictation history, pipes, config and vocabulary stay, as do your API keys and secrets in the Keychain,
 so installing again starts with the first-run setup and your pipes already there: the way to see a new user's
@@ -764,11 +796,14 @@ models again.
 
 ### vp agents
 
-```sh
+```text
 # Where the skill is installed, and whether the session hook is
-vp agents
+vp agents status --json
 
-# Install the skill (and the hook); remove both
+# Show the current bundled SKILL.md without installing anything
+vp agents print
+
+# Install, optionally adding the Claude hook, or remove managed copies and the hook
 vp agents install [--hook]
 vp agents uninstall
 
@@ -779,7 +814,10 @@ vp agents context
 vp agents read-aloud [off|long|attention|all] [--long-text <chars>]
 ```
 
-The agent skill and the optional Claude Code session hook. See [Agents](/docs/agents).
+`vp agents` is shorthand for `vp agents status`. It reports `automatic_updates`, `claude_session_hook`
+and skill paths with `installed` and `ownership` (`managed`, `linked`, `custom` or `missing`).
+`install` lists managed copies and `preserved` paths. `uninstall` opts out of automatic installation. It lists only deleted skills under `removed` and reports `claude_session_hook_removed` separately. Your Claude settings file stays in place.
+See [Agents](/docs/agents).
 
 `read-aloud` on its own prints the standing preference every agent follows (`read_aloud`, what it `means`, and
 `long_text`); with a mode or `--long-text` it saves it to `[settings.agents]` in config.toml, with the app open or
@@ -791,7 +829,7 @@ It's a preference the skill tells agents to follow, not something the app enforc
 
 ### vp help
 
-```sh
+```text
 # Every command, with a one-line summary
 vp help
 

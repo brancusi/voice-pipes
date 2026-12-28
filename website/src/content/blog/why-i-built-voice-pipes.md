@@ -169,7 +169,7 @@ it, and you watch each block appear in the editor as it's added.
 One line installs the app, `vp` and a skill that teaches Claude Code, Codex and other agents to use it:
 
 ```sh
-curl -fsSL https://github.com/brancusi/voice-tools-releases/releases/latest/download/install.sh | bash
+curl -fsSL https://voicepipes.app/install.sh | /bin/bash
 ```
 
 macOS still asks you, not the script, for Microphone and Accessibility the first time. The

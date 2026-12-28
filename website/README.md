@@ -5,7 +5,7 @@ HTML and CSS, served by Cloudflare Workers static assets.
 
 **Status: live at [voicepipes.app](https://voicepipes.app)** (home, `/setup`, `/docs` and `/blog`). The home page is the "Home · voicepipes" artboard
 of the Voice Pipes Website design (a Claude design canvas), built on the Voice Pipes design system (its Philosophy,
-Sundown tokens, components and logo rules) with the system's own logo and mascot files. `/setup` is the key setup guide the app links to (`/setup#openrouter`, `/setup#jev`; keep those anchors).
+Sundown tokens, components and logo rules) with the system's own logo and mascot files. `/setup` covers installation and permissions first. Keep the optional key links used by the app (`/setup#openrouter` and `/setup#jev`).
 `/docs` is the developer docs (terminal install, the `vp` reference, config.toml, reading aloud, agents) and `/blog` the blog, both
 written in Markdown (see Writing below). The other pages in the sitemap aren't designed yet.
 
@@ -22,7 +22,7 @@ npm run dev          # dev server on http://localhost:4321
 npm run check        # astro check: TypeScript and Astro diagnostics
 npm run build        # → dist/
 npm run payload      # what each page downloads (raw, gzip, brotli); fails if a page's client JS passes 3 kB
-npm run verify       # check + build + payload
+npm run verify       # check + build + payload + install and link checks
 npm run preview      # build, then serve dist/ with Wrangler's local Cloudflare runtime (production routing,
                      # 404 page and _headers) on http://localhost:8787
 ```
@@ -34,7 +34,7 @@ npm run preview      # build, then serve dist/ with Wrangler's local Cloudflare 
 | `src/pages/` | One file per URL. `features/speed.astro` builds to `features/speed.html`, served at `/features/speed` |
 | `src/components/` | The home page's sections, in page order from `SiteHeader` to `SiteFooter`; `HeroDemo` is the illustrative demo |
 | `src/pages/privacy.astro` | What this website measures (Cloudflare Web Analytics) and doesn't, apart from the app's privacy (`/#local`) |
-| `src/pages/setup.astro` | The key setup guide: what needs which key, OpenRouter and TypeSafe steps, where keys go in the app |
+| `src/pages/setup.astro` | The first launch, permissions, local defaults and optional cloud connections |
 | `src/content/docs/` | The developer docs, one Markdown file per page; `src/pages/docs/[...slug].astro` renders them with the sidebar |
 | `src/content/blog/` | Blog posts, one Markdown file each; `src/pages/blog/` has the index, the post page and `rss.xml`; `FlowFigures.astro` steps a post's animated figures |
 | `src/content.config.ts` | The two collections and their front matter |
@@ -43,8 +43,8 @@ npm run preview      # build, then serve dist/ with Wrangler's local Cloudflare 
 | `src/lib/releases.ts` | Reads the newest releases from the app's `RELEASE_NOTES.md` for the Changelog section |
 | `src/assets/brand/` | The site's one-colour mark, its 16 px favicon drawing and the Wrangler (its README says where each comes from); `src/lib/svg.ts` draws them at whole-pixel sizes |
 | `src/pages/favicon.svg.ts` | Serves the mark's 16 px drawing as `/favicon.svg` |
-| `src/site.ts` | The download and release-notes links (the public `voice-tools-releases` repository) |
-| `public/` | Copied to `dist/` as is: `_headers` for Cloudflare's response headers |
+| `src/site.ts` | Download URL, agent prompt and copyable installer command |
+| `public/` | Static files including `install.md`, `llms.txt`, `_headers` and `_redirects` |
 | `scripts/payload.mjs` | The payload report behind `npm run payload` |
 | `wrangler.jsonc` | Cloudflare hosting: the asset directory, 404 handling and the custom domain |
 
@@ -68,6 +68,18 @@ npm run preview      # build, then serve dist/ with Wrangler's local Cloudflare 
   `text` and they don't.
 - Docs describe the app as shipped: check commands against the CLI source (`Sources/VoiceTools/CLI/`) and
   `Tools/install.sh`, and say which version a page matches. Link the docs pages rather than files in the source repository.
+
+## Installation links
+
+`/` and `/setup` expose the agent prompt and a link to `/install.md` even without JavaScript. Keep that guide
+as plain Markdown with a successful response. `/install` still goes to the human-readable guide. The
+[redirects](https://developers.cloudflare.com/workers/static-assets/redirects/) in `public/_redirects` route
+`/install.sh` to the same GitHub release as the signed DMG. Keep the single canonical script in
+`../Tools/install.sh`. The release pipeline publishes it. `public/llms.txt` lists the direct agent guide.
+
+After changing installation, run `npm run verify` and check the copy buttons and both links on desktop and
+mobile. Confirm a plain-text fetch of the homepage exposes `/install.md` and the shell snippet in that file
+parses in macOS Bash and zsh. Test the Mac build separately with `python3 Tools/check_setup.py` from the root.
 
 ## Content that comes from the app
 
@@ -94,17 +106,15 @@ npm run preview      # build, then serve dist/ with Wrangler's local Cloudflare 
 - **Fonts** are served from this site instead of Google Fonts; **a skip link** and **pink focus rings** on every link
   (the design system's focus style) are added for keyboard use.
 - **Animated hero (owner's request, 2026-10-02):** a saguaro, the Wrangler in boots and spurs playing his harmonica,
-  notes drifting up, and an illustrative demo of five takes (terminal, email, read aloud, ask, notes) staged as
+  notes drifting up, and an illustrative demo of five takes (dictation, terminal, email, read aloud, ask) staged as
   capture, processing, done, with clearly labelled made-up timings. Pause, replay and a take picker; it holds still
   with reduced motion and pauses when the hero is off-screen or the tab is hidden.
 - **Headlines in Ultra**, a readable western slab (the owner found Silkscreen hard to read large); Silkscreen stays as
   the accent on the small feature titles. Cowboy copy around takes ("brand your words", "no steer left behind").
 - **The Wrangler in boots and spurs** in the hero and closing call to action. No booted singing pose exists yet, so
   both use the busking pose.
-- **Copy matched to the app:** Tracks says three come set up (the app's defaults: Fast dictation, Clean dictation,
-  Read aloud) and labels Quick answer a recipe with "your hotkey"; the changelog lede says updates are offered with
-  **Install…** rather than installed by themselves; "new tricks most weeks" became "new tricks every release"; and
-  local models are "downloaded once, then run offline" (the repository doesn't document Neural Engine use).
+- **Copy matched to the app.** Four starters ship with the app. Local Fast dictation and Read aloud are
+  enabled on new installs. The two cloud shortcuts start off. The first hero example is local dictation.
 - **Contrast:** text the design set in the "comment" colour (timestamps, block notes, footer note, 3.2–3.7:1) uses
   `--fg-muted` instead, as the design system's own note on that token asks; it stays on the `›` marks.
 
@@ -116,9 +126,9 @@ npm run preview      # build, then serve dist/ with Wrangler's local Cloudflare 
   it's never in `dist/`. It's about 30 kB (10 kB gzip), loaded separately, and the payload report prints it apart. Everything else is CSS: the notes, the Wrangler's bob and the cursor are stepped CSS animations, still
   under reduced motion, and the demo shows a finished take without JavaScript.
 - **CSS inlined** in each page (`build.inlineStylesheets: 'always'`) and the illustrations are inline SVG, so a page
-  is its HTML plus the two fonts.
+  loads its HTML, fonts and any local screenshots. The setup screenshot below the fold loads lazily.
 - **Fonts served from this site**, not a font CDN: Astro's Fonts API copies the latin JetBrains Mono (variable, every
-  weight in one file) and Silkscreen files from the installed Fontsource packages, preloads both, and adds
+  weight in one file), Ultra and Silkscreen files from the installed Fontsource packages, preloads JetBrains Mono and Ultra, and adds
   size-matched fallbacks so text doesn't jump when they arrive.
 - Files under `/_astro/` are fingerprinted and cached for a year (`public/_headers`); HTML revalidates with an ETag
   on every visit, so a deploy shows up immediately.
@@ -192,7 +202,7 @@ whenever this setting changes.**
 ### Downloads
 
 Download buttons and the installer fetch files from GitHub Releases (`brancusi/voice-tools-releases`), so the website
-never sees a download. GitHub's per-file `download_count` is the downloads baseline:
+redirects `/install.sh` and GitHub serves the files. GitHub’s per-file `download_count` is the downloads baseline:
 
 ```sh
 gh api repos/brancusi/voice-tools-releases/releases --paginate \

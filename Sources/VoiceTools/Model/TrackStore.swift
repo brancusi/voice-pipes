@@ -132,6 +132,12 @@ final class TrackStore {
             let colors = Self.sundownColors(&loaded)
             migrated = pocket || fixWords || colors
         }
+        // A new config already contains the current defaults. Don't run old migrations
+        // on the second launch, undo a deletion or turn an opt-out back on.
+        if fresh {
+            UserDefaults.standard.set(true, forKey: "migration.quickAnswerStarter.v1")
+            UserDefaults.standard.set(true, forKey: "migration.readingDefaults.v1")
+        }
         // One-time (1.15.0): Quick answer joins the starters, unless a track by that name or id is already there.
         let quickAnswer = !fresh && !found.contains { $0.severity == .error } && Self.addQuickAnswer(&loaded)
         // One-time (1.8.1): the new defaults (HUD takes the keys always; agents read what needs you) reach setups

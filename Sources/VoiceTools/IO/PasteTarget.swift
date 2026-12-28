@@ -10,7 +10,10 @@ struct PasteTarget {
 
     @MainActor static func capture() -> PasteTarget? {
         // Run Now in the editor and the menu are launchers. Let the user choose a field while speaking.
-        guard let pid = frontPID, pid != ProcessInfo.processInfo.processIdentifier else { return nil }
+        // The welcome window is different. Its practice field is the intended destination.
+        // Switching away mid-take must fall back to Copy just as it would in another editor.
+        guard let pid = frontPID, pid != ProcessInfo.processInfo.processIdentifier
+                || OnboardingController.shared.isKeyWindow else { return nil }
         return PasteTarget(pid: pid, initial: Task.detached(priority: .userInitiated) { await PasteFocus.read(pid) })
     }
 }

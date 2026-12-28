@@ -22,6 +22,7 @@ final class Updates: NSObject, ObservableObject, SPUStandardUserDriverDelegate, 
     @Published var checkedAt: Date?
     /// A check the user asked for (the window's footer) is reading the feed.
     @Published var checking = false
+    @Published private(set) var canOfferNotifications = false
     static let noFeed = "This build has no update feed, so it can't check. Install a release build to get updates."
 
     /// Builds without a feed or key (local development) have updates turned off.
@@ -36,11 +37,20 @@ final class Updates: NSObject, ObservableObject, SPUStandardUserDriverDelegate, 
         controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        // A first launch is for dictation. Offer update alerts only from Setup.
+        Task { canOfferNotifications = await center.notificationSettings().authorizationStatus == .notDetermined }
         timer = Timer.scheduledTimer(withTimeInterval: Self.pollSeconds, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
         }
         poll()
+    }
+
+    func enableNotifications() {
+        Task {
+            let center = UNUserNotificationCenter.current()
+            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            canOfferNotifications = await center.notificationSettings().authorizationStatus == .notDetermined
+        }
     }
 
     /// Opens Sparkle's window: "You're up to date", or the new version with Install and Relaunch.

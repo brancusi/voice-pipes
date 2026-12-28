@@ -3,7 +3,7 @@
 // timings in the range the app measures. Nothing here touches the microphone, clipboard, network or speakers.
 // Without JavaScript (or with reduced motion) the first take shows finished; the script below only sequences it.
 
-type Kind = 'terminal' | 'email' | 'read' | 'ask' | 'note';
+type Kind = 'dictate' | 'terminal' | 'email' | 'read' | 'ask';
 interface Take {
   label: string;
   kind: Kind;
@@ -19,6 +19,16 @@ interface Take {
 
 const takes: Take[] = [
   {
+    label: 'Dictate',
+    kind: 'dictate',
+    track: 'Fast dictation',
+    color: 'var(--orange)',
+    key: '⌥Space hold',
+    steps: [['parakeet', 'c-cyan', 111], ['fix-words', 'c-purple', 1], ['paste', 'c-green', 22]],
+    said: 'the blue notebook is on the desk',
+    hud: [['REC', 'var(--red)', '00:02'], ['PROC', 'var(--yellow)', '112ms'], ['OK', 'var(--green)', '134ms']],
+  },
+  {
     label: 'Terminal',
     kind: 'terminal',
     track: 'Shell (a track you build)',
@@ -31,7 +41,7 @@ const takes: Take[] = [
   {
     label: 'Email',
     kind: 'email',
-    track: 'Clean dictation',
+    track: 'Clean dictation · cloud',
     color: 'var(--cyan)',
     key: '⇧⌥Space toggle',
     steps: [['mai-transcribe-2', 'c-cyan', 540], ['fix-words', 'c-purple', 1], ['claude-haiku-4.5', 'c-purple', 640], ['paste', 'c-green', 22]],
@@ -51,22 +61,12 @@ const takes: Take[] = [
   {
     label: 'Ask',
     kind: 'ask',
-    track: 'Quick answer (recipe)',
+    track: 'Quick answer · cloud',
     color: 'var(--green)',
-    key: 'your hotkey',
+    key: '⌥Q hold',
     steps: [['parakeet', 'c-cyan', 88], ['jev route', 'c-purple', 262], ['claude-haiku-4.5', 'c-purple', 610], ['speak', 'c-green', 25]],
     said: 'how many ounces in a cup',
     hud: [['REC', 'var(--red)', '00:02'], ['PROC', 'var(--yellow)', '960ms'], ['READ', 'var(--purple)', '30%']],
-  },
-  {
-    label: 'Notes',
-    kind: 'note',
-    track: 'Note (a track you build)',
-    color: 'var(--yellow)',
-    key: '⌃⌥N hold',
-    steps: [['parakeet', 'c-cyan', 92], ['fix-words', 'c-purple', 1], ['http request', 'c-purple', 140]],
-    said: 'remember to renew the domain before march',
-    hud: [['REC', 'var(--red)', '00:03'], ['PROC', 'var(--yellow)', '93ms'], ['OK', 'var(--green)', '233ms']],
   },
 ];
 
@@ -124,10 +124,10 @@ const stages = ['rec', 'proc', 'ok'] as const;
                 <span>A US cup is 8 fluid ounces.</span>
               </>
             )}
-            {take.kind === 'note' && (
+            {take.kind === 'dictate' && (
               <>
-                <span class="out__note">Notes · new note</span>
-                <span>Renew the domain before March.</span>
+                <span class="out__note">On this Mac · pasted at the cursor</span>
+                <span>The blue notebook is on the desk.<span class="blink c-green">▌</span></span>
               </>
             )}
           </div>
@@ -144,7 +144,7 @@ const stages = ['rec', 'proc', 'ok'] as const;
       ))
     }
   </div>
-  <p class="demo__fine">Sample text and illustrative timings, not a recording or a benchmark.</p>
+  <p class="demo__fine">Illustrative timings. Cloud tracks are optional.</p>
   <div class="demo__controls" data-js hidden>
     <div class="demo__chips" role="group" aria-label="Choose a take">
       {takes.map((take, n) => <button type="button" class="chip" data-chip aria-pressed={n === 0 ? 'true' : 'false'}>{take.label}</button>)}

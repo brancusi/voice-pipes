@@ -63,6 +63,15 @@ The `latest` redirect can lag a few seconds after publishing.
 
 ### Keeping the guides and skill in sync
 
+- After `DEV=1 ./build.sh`, run `python3 Tools/check_setup.py` for disposable-home checks. Test Finder and
+  the installer separately, including relaunch, opt-outs, an unrelated `vp` link, edited and linked skills,
+  and the actual local Claude Code and Codex skill inventories. Expect one skill per agent. Do not send a
+  model prompt, record a voice or change real permissions to perform the checks.
+- On a disposable profile test `vp setup --check --json` with the app closed and after launch. Exercise
+  denial, no microphone, a shortcut clash, model failure and optional practice. Check a known audio file.
+  Use a signed build and a consenting user to check macOS prompts, the helper drop and a live paste.
+  `install.sh --uninstall` retains models and permissions. The full `vp uninstall --yes` removes them.
+
 - Update the [user guide](user-guide.md) and the relevant [site docs](../website/src/content/docs/index.md)
   against the candidate build. Check the version each page claims, command examples, links from `llms.txt`,
   and any screenshots affected by a UI change. Use sample data in screenshots.
@@ -72,7 +81,9 @@ The `latest` redirect can lag a few seconds after publishing.
   on sample settings. The installed app refreshes opted-in skills on launch.
 - The tag workflow publishes the app and update feed. The static site needs a separate
   [Cloudflare deployment](../website/README.md#hosting). For a site release, run `npm ci` and `npm run verify`
-  in `website/`, publish after the app is available and check the live changelog, changed docs and download link.
+  in `website/`. Verify that the signed app, DMG alias and `install.sh` are available before publishing
+  the site. Check the live changelog and download, `/install.md` (Markdown, 200), `/install.sh` (redirects to
+  the release installer), `/llms.txt` and the copied prompt after deployment.
 
 ## Signing and permissions
 
@@ -113,6 +124,6 @@ GitHub never shows a secret back, so the password-manager copies are the only wa
 - **Permissions requested again after an update** — the build wasn't signed with the certificate. Check
   `codesign -d -r- "/Applications/Voice Pipes.app"` names `certificate root`. To compare with what macOS stored:
   `sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select hex(csreq) from access where client='io.github.brancusi.voice-tools'"`, then `csreq -r <file> -t`.
-- **A stale permission blocks the prompt** — Setup → Checks → **Fix…** (runs `tccutil reset` for this app only).
+- **A stale permission blocks the prompt** — check that the signed app in Applications is running. Choose Setup → Checks → **Fix…** and follow the guide. This keeps existing grants.
 - **CI fails at "Sign the update"** — `SPARKLE_ED_PRIVATE_KEY` doesn't match `UPDATE_PUBLIC_KEY`.
 - **CI fails at "Publish release"** — `RELEASES_TOKEN` missing, expired, or lacks the releases repo.

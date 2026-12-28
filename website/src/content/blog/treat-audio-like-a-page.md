@@ -330,7 +330,7 @@ Steering from the keyboard arrived in 1.7.3, and 1.8.1 made **Always** the defau
 update from the menu bar panel. If you don't, one line installs it:
 
 ```sh
-curl -fsSL https://github.com/brancusi/voice-tools-releases/releases/latest/download/install.sh | bash
+curl -fsSL https://voicepipes.app/install.sh | /bin/bash
 ```
 
 Then select something you half know, press <kbd>⌥R</kbd>, open the card from the tag, and read along. Skim with

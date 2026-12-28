@@ -299,7 +299,7 @@ a:hover {
 .hero__body { display: flex; flex-direction: column; gap: 26px; }
 .hero__title { margin: 0; font-size: 64px; line-height: 1.02; color: var(--fg); text-wrap: balance; }
 .hero__lede { color: var(--sand); max-width: 60ch; }
-.hero__small { font-size: 13px; color: var(--fg-muted); }
+.hero__small { font-size: 13px; line-height: 22px; color: var(--fg-muted); }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 /* Never shorter than the art's 96 × 30 at full width (100vw × 30 / 96), or slice crops the top and the Wrangler's
    head on wide screens; narrower screens crop the sides instead, as before. */
@@ -619,6 +619,7 @@ a:hover {
   .docs-intro__title { font-size: 38px; }
 }
 @media (max-width: 520px) {
+  .hero__body .btn, .guide__intro .btn { width: 100%; }
   .term-install { padding: 48px 16px 16px; }
   .docs-intro__title { font-size: 32px; }
   .prose h2 { font-size: 26px; }

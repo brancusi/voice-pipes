@@ -59,7 +59,7 @@ func render(scale: CGFloat) -> NSBitmapImageRep {
 
     for (row, height, color) in bands { px(0, CGFloat(row), 64, CGFloat(height), color) }
     // Stars and the sun low on the horizon.
-    px(6, 3, 0.4, 0.4, 0xF0E4CC); px(51, 5, 0.4, 0.4, 0xF0E4CC); px(30, 2, 0.4, 0.4, 0xC3A3D4); px(14, 9, 0.4, 0.4, 0xF0E4CC)
+    px(6, 3, 0.4, 0.4, 0xF0E4CC); px(57, 5, 0.4, 0.4, 0xF0E4CC); px(30, 2, 0.4, 0.4, 0xC3A3D4); px(14, 9, 0.4, 0.4, 0xF0E4CC)
     px(9, 29, 4, 1, 0xF6D58A); px(8, 30, 6, 3, 0xF6D58A)
 
     // The drag arrow between the icons, in bone, built from whole 10-point pixels: a dashed shaft and a head.
@@ -76,17 +76,21 @@ func render(scale: CGFloat) -> NSBitmapImageRep {
         }
     }
 
-    // Text on the ground: the wordmark, then the instruction (drawn unflipped).
+    // One action above the icons and one below. Finder only copies the app on drop.
     NSGraphicsContext.saveGraphicsState()
     flip.invert()
     flip.concat()
     context.shouldAntialias = true
     let mono = { (size: CGFloat, weight: NSFont.Weight) in NSFont.monospacedSystemFont(ofSize: size, weight: weight) }
+    let drag = NSAttributedString(string: "1  Drag Voice Pipes to Applications", attributes: [
+        .font: mono(20, .semibold), .foregroundColor: hex(0xF0E4CC),
+    ])
+    drag.draw(at: NSPoint(x: round((size.width - drag.size().width) / 2), y: 400 - 70))
     let word = NSMutableAttributedString(string: "voice | pipes", attributes: [.font: mono(18, .semibold), .foregroundColor: hex(0xF0E4CC)])
     word.addAttribute(.foregroundColor, value: hex(0xEC8F7C), range: NSRange(location: 6, length: 1))
     word.draw(at: NSPoint(x: 28, y: 400 - 372))
-    NSAttributedString(string: "drag to Applications to install", attributes: [.font: mono(12, .regular), .foregroundColor: hex(0xB8A88E)])
-        .draw(at: NSPoint(x: 200, y: 400 - 369))
+    NSAttributedString(string: "2  Open Voice Pipes from Applications", attributes: [.font: mono(15, .medium), .foregroundColor: hex(0xF0E4CC)])
+        .draw(at: NSPoint(x: 236, y: 400 - 371))
     NSGraphicsContext.restoreGraphicsState()
 
     NSGraphicsContext.restoreGraphicsState()

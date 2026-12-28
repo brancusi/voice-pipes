@@ -108,7 +108,7 @@ struct MainWindowView: View {
                             Text(track.name).lineLimit(1)
                                 .foregroundStyle(track.enabled ? Palette.fg : Palette.fgMuted)
                             Spacer(minLength: 0)
-                            if track.usesOpenRouter, !app.hasOpenRouterKey {
+                            if track.requiresOpenRouter, !app.hasOpenRouterKey {
                                 KeyTag(text: "NEEDS KEY").help("Needs an OpenRouter key: add one in Setup → Connections")
                             } else if let combo = track.triggers.first?.combo {
                                 Keycap(combo: combo, muted: !track.enabled)

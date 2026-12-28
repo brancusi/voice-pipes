@@ -5,9 +5,10 @@ Docs: [README](README.md) · [user guide](docs/user-guide.md) · [architecture](
 Internal notes ([research](docs/private/research.md), [brand](docs/private/brand.md), [website plan](docs/private/website/README.md))
 live in `docs/private/`, which is git-ignored: this repo is public, so keep personal or business notes there.
 
-- **Shipping a change = a release.** The user runs the installed app and updates via Sparkle: add notes to the top
-  of `RELEASE_NOTES.md`, bump `VERSION`, commit, push, tag `v<VERSION>`, watch the workflow, then check the
-  public `appcast.xml`. Release notes are user-facing: plain language, what changed and why it matters.
+- **Local development first.** For app changes, add user-facing notes to `RELEASE_NOTES.md` and bump `VERSION`.
+  Run `DEV=1 ./build.sh` and `python3 Tools/check_setup.py`. For site changes run `npm ci` and `npm run verify`
+  in `website/`. Leave work local and uncommitted unless the user has authorized a release or a narrower Git action.
+  Follow [releasing](docs/releasing.md) for an approved release. The signed app and installer ship before the website.
 - **Never ship an ad hoc build or a different certificate.** Releases must be signed with "Developer ID Application:
   Aram Zadikian (7F3RGY9LG8)" and notarized (CI does this; `REQUIRE_SIGNING=1`, `REQUIRE_NOTARIZATION=1`), or every
   user loses Microphone/Accessibility permissions and Keychain access.

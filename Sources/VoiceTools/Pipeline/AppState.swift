@@ -212,9 +212,6 @@ final class AppState {
         return store.input
     }
 
-    /// `startServices: false` builds the state without hotkeys, the HUD, the microphone or models (for rendering
-    /// screens offscreen in a scratch harness).
-    /// Parakeet's first download, 0…1 (nil when it isn't downloading).
     /// Show the setup window: a first launch, or a permission is missing and setup was never finished.
     let needsOnboarding: Bool
 
@@ -283,11 +280,12 @@ final class AppState {
         }
     }
 
+    /// `startServices: false` renders views without hotkeys, the HUD, the microphone or models.
     init(store: TrackStore? = nil, history: HistoryStore? = nil, startServices: Bool = true) {
         self.store = store ?? TrackStore()
         historyStore = history ?? HistoryStore()
         archive = DictationArchive(database: historyStore.database)
-        needsOnboarding = startServices && Onboarding.shouldShow(freshInstall: self.store.createdFresh || Onboarding.consumeFreshStart())
+        needsOnboarding = startServices && Onboarding.shouldShow(freshInstall: Onboarding.consumeFreshStart() || self.store.createdFresh)
         guard startServices else { return }
         archive.apply(self.store.archive)
         self.store.onArchiveChanged = { [weak self] in self?.archive.apply($0) }
@@ -316,8 +314,8 @@ final class AppState {
 
     private func prepare() async {
         _ = Clipboard.shared
-        await LocalVoices.shared.observe { engine, state in
-            Task { @MainActor [weak self] in
+        await LocalVoices.shared.observe { [weak self] engine, state in
+            Task { @MainActor in
                 self?.localVoiceStates[engine] = state
                 self?.refreshChecks()
             }
@@ -327,21 +325,32 @@ final class AppState {
             if case .localSpeech(let engine, _, _) = step.kind { engine } else { nil }
         })
         for engine in engines { Task { try? await LocalVoices.shared.prepare(engine) } }
-        // The setup window asks for permissions itself, with an explanation; otherwise ask straight away.
-        if !needsOnboarding {
-            _ = await AVCaptureDevice.requestAccess(for: .audio)
-            if !TextCapture.isTrusted { TextCapture.promptForAccessibility() }
-        }
-        // The setup window may still be waiting for permission. It prepares the mics when access arrives.
+        // Only ask from the setup window in response to a click. Relaunch respects "Not now".
         observeMicrophone()
-        if store.tracks.contains(where: { $0.allSteps.contains { if case .parakeet = $0.kind { true } else { false } } }) {
-            parakeetState = .loading
+        if usesParakeet {
+            await prepareParakeet()
+        } else {
             refreshChecks()
-            ModelDownloads.shared.track(.parakeet)
-            await parakeet.load()
-            ModelDownloads.shared.finish(.parakeet)
-            parakeetState = await parakeet.state
         }
+    }
+
+    private var usesParakeet: Bool {
+        store.tracks.contains { track in
+            track.enabled && track.allSteps.contains { step in
+                if case .parakeet = step.kind { return true }
+                return false
+            }
+        }
+    }
+
+    func prepareParakeet() async {
+        guard parakeetState != .ready, parakeetState != .loading else { return }
+        parakeetState = .loading
+        refreshChecks()
+        ModelDownloads.shared.track(.parakeet)
+        await parakeet.load()
+        ModelDownloads.shared.finish(.parakeet)
+        parakeetState = await parakeet.state
         refreshChecks()
     }
 
@@ -421,25 +430,15 @@ final class AppState {
         }
     }
 
-    /// Runs a check's fix, then watches for the permission to arrive so the panel updates by itself.
+    /// Use the same permission guide for onboarding and recovery. Never reset an existing grant here.
     func fix(_ fix: Check.Fix) {
-        Task {
-            await Diagnostics.fix(fix)
-            refreshChecks()
-            for _ in 0..<90 {
-                try? await Task.sleep(for: .seconds(1))
-                let granted = switch fix {
-                case .accessibilitySettings: AXIsProcessTrusted()
-                case .microphoneSettings: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-                case .editTracks, .openConfig, .relinkCLI: true
-                }
-                if granted {
-                    if case .microphoneSettings = fix { prepareMicrophones() }
-                    break
-                }
-            }
-            refreshChecks()
+        switch fix {
+        case .microphoneSettings, .accessibilitySettings: OnboardingController.shared.show(self)
+        case .openConfig: NSWorkspace.shared.open(store.configURL)
+        case .relinkCLI: CLIMaintenance.fix()
+        case .editTracks: break
         }
+        refreshChecks()
     }
 
     func copyReport() -> Bool {
@@ -452,7 +451,14 @@ final class AppState {
         withObservationTracking {
             registerHotkeys(for: store.tracks)
         } onChange: { [weak self] in
-            Task { @MainActor in self?.observeTracks() }
+            Task { @MainActor in
+                guard let self else { return }
+                self.observeTracks()
+                // A live config edit may add the first local track after launch.
+                if self.parakeetState == .notLoaded, self.usesParakeet {
+                    await self.prepareParakeet()
+                }
+            }
         }
     }
 
@@ -552,6 +558,10 @@ final class AppState {
     // MARK: - Running tracks
 
     func start(_ track: Track, mode: Trigger.Mode = .toggle, label: String? = nil) {
+        if track.steps.first?.kind.isMicrophone == true, AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
+            OnboardingController.shared.show(self)
+            return
+        }
         let pressed = Date()
         if let error = track.validationError {
             show(failure: error, for: track)
