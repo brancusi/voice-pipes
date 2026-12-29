@@ -3,6 +3,12 @@
 The pipeline: tag → GitHub Actions build → signed zip + Sparkle
 feed published to a public releases repo → installed copies update themselves.
 
+## Continuous integration
+
+Voice Pipes CI tests VoicePipesCore, builds the Mac app and runs the offline installer and model checks on pull requests and pushes to main. A release runs the same checks on the exact tag before a separate job receives signing credentials. A successful main build alone does not publish an update.
+
+For a shared engine change, verify downstream apps against the same source before tagging. Keep app versions independent and publish both updates in the same release cycle. If a check fails, fix and retest before distributing either build.
+
 ## Local builds
 
 ```sh

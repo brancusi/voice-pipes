@@ -32,7 +32,11 @@ env:
   RELEASES_REPO: brancusi/voice-tools-releases
 
 jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+
   build:
+    needs: verify
     runs-on: macos-15          # Apple silicon runner
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

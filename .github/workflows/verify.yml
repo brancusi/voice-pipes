@@ -1,0 +1,26 @@
+name: Voice Pipes CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Test the speech library
+        run: swift test
+      - name: Build the app without signing credentials
+        run: DEV=1 ./build.sh
+      - name: Verify setup, model integrity and CLI in a temporary home
+        run: python3 Tools/check_setup.py
