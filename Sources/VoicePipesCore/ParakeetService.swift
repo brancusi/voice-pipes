@@ -3,21 +3,22 @@ import FluidAudio
 import Foundation
 
 /// Owns the on-device Parakeet v3 model. Load once at launch; transcription is serialized by the actor.
-actor ParakeetService {
-    enum State: Equatable { case notLoaded, loading, ready, failed(String) }
+package actor ParakeetService {
+    package init() {}
+    package enum State: Equatable { case notLoaded, loading, ready, failed(String) }
 
     private var manager: AsrManager?
     private var models: AsrModels?
     private var loadTask: Task<Void, Never>?
-    private(set) var state: State = .notLoaded
+    package private(set) var state: State = .notLoaded
 
     /// Download progress (0…1) while the model is fetched the first time.
     private var onProgress: (@Sendable (Double) -> Void)?
 
-    func setProgressHandler(_ handler: @escaping @Sendable (Double) -> Void) { onProgress = handler }
+    package func setProgressHandler(_ handler: @escaping @Sendable (Double) -> Void) { onProgress = handler }
 
     /// Downloads (first run only) and loads the model. Concurrent callers share one load.
-    func load() async {
+    package func load() async {
         if loadTask == nil {
             loadTask = Task { await performLoad() }
         }
@@ -43,7 +44,7 @@ actor ParakeetService {
         }
     }
 
-    func transcribe(_ samples: [Float]) async throws -> String {
+    package func transcribe(_ samples: [Float]) async throws -> String {
         if manager == nil { await load() }
         guard let manager else { throw ParakeetError.notLoaded }
         // Parakeet needs ~1 s of context; pad very short clips with silence.
@@ -54,7 +55,7 @@ actor ParakeetService {
     }
 
     /// Words with their times in the audio (a voiceover take's final pass).
-    func transcribeWords(_ samples: [Float]) async throws -> [WordTiming] {
+    package func transcribeWords(_ samples: [Float]) async throws -> [WordTiming] {
         if manager == nil { await load() }
         guard let manager else { throw ParakeetError.notLoaded }
         let padded = samples.count < 16_000 ? samples + Array(repeating: 0, count: 16_000 - samples.count) : samples
@@ -64,7 +65,7 @@ actor ParakeetService {
     }
 
     /// A sliding-window streaming session sharing the already-loaded models (no reload).
-    func startStreamingSession() async throws -> SlidingWindowAsrManager {
+    package func startStreamingSession() async throws -> SlidingWindowAsrManager {
         if models == nil { await load() }
         guard let models else { throw ParakeetError.notLoaded }
         let session = SlidingWindowAsrManager(config: .streaming)
@@ -75,18 +76,18 @@ actor ParakeetService {
 }
 
 /// Transcribes while the user is still recording, so release only waits for the tail.
-protocol LiveTranscriber: AnyObject, Sendable {
+package protocol LiveTranscriber: AnyObject, Sendable {
     func feed(_ samples: [Float])
     func finish() async throws -> String
     func cancel()
 }
 
 /// Feeds a live recording to a Parakeet sliding-window session, in order, and reports live text.
-final class StreamingTranscriber: LiveTranscriber, @unchecked Sendable {
+package final class StreamingTranscriber: LiveTranscriber, @unchecked Sendable {
     private let input: AsyncStream<[Float]>.Continuation
     private let worker: Task<String, Error>
 
-    init(parakeet: ParakeetService, onPartial: @escaping @Sendable (String) -> Void) {
+    package init(parakeet: ParakeetService, onPartial: @escaping @Sendable (String) -> Void) {
         let (stream, continuation) = AsyncStream<[Float]>.makeStream()
         input = continuation
         worker = Task {
@@ -112,14 +113,14 @@ final class StreamingTranscriber: LiveTranscriber, @unchecked Sendable {
     }
 
     /// Audio-thread entry point.
-    func feed(_ samples: [Float]) { input.yield(samples) }
+    package func feed(_ samples: [Float]) { input.yield(samples) }
 
-    func finish() async throws -> String {
+    package func finish() async throws -> String {
         input.finish()
         return try await worker.value
     }
 
-    func cancel() {
+    package func cancel() {
         input.finish()
         worker.cancel()
     }
@@ -136,41 +137,41 @@ final class StreamingTranscriber: LiveTranscriber, @unchecked Sendable {
     }
 }
 
-enum ParakeetError: LocalizedError {
+package enum ParakeetError: LocalizedError {
     case notLoaded
-    var errorDescription: String? { "Parakeet model is not loaded." }
+    package var errorDescription: String? { "Parakeet model is not loaded." }
 }
 
 /// Transcribes phrase chunks as they arrive during recording, in order, so that on release
 /// only the final short chunk is left to process.
-final class ChunkedTranscriber: LiveTranscriber, @unchecked Sendable {
+package final class ChunkedTranscriber: LiveTranscriber, @unchecked Sendable {
     private let parakeet: ParakeetService
     private let lock = NSLock()
     private var chunker: PauseChunker
     private var tail: Task<[String], Never> = Task { [] }
 
     /// Called with the running transcript after each chunk completes.
-    var onPartial: (@Sendable (String) -> Void)?
+    package var onPartial: (@Sendable (String) -> Void)?
 
-    init(parakeet: ParakeetService, pauseMs: Int) {
+    package init(parakeet: ParakeetService, pauseMs: Int) {
         self.parakeet = parakeet
         self.chunker = PauseChunker(pauseMs: pauseMs)
     }
 
     /// Audio-thread entry point.
-    func feed(_ samples: [Float]) {
+    package func feed(_ samples: [Float]) {
         let chunks = lock.withLock { chunker.feed(samples) }
         chunks.forEach(enqueue)
     }
 
     /// Flushes the last chunk and returns the full transcript.
-    func finish() async -> String {
+    package func finish() async -> String {
         if let last = lock.withLock({ chunker.flush() }) { enqueue(last) }
         let parts = await lock.withLock { tail }.value
         return parts.joined(separator: " ")
     }
 
-    func cancel() {
+    package func cancel() {
         lock.withLock { tail.cancel() }
     }
 

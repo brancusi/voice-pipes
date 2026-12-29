@@ -1,3 +1,4 @@
+import VoicePipesCore
 import AppKit
 import SwiftUI
 
@@ -21,7 +22,7 @@ extension StepKind {
         case .text([.selection]): "Selected text"
         case .text([.clipboard]): "Clipboard"
         case .text: "Text"
-        case .parakeet, .openRouterSTT: "Transcribe"
+        case .parakeet, .lapillus, .openRouterSTT: "Transcribe"
         case .llm: "LLM"
         case .route: "Route · Jev"
         case .branch: "Branch · Jev"
@@ -43,7 +44,7 @@ extension StepKind {
         case .text([.selection]): "What's selected in the app you're in; clipboard untouched"
         case .text([.clipboard]): "Whatever is on the clipboard now"
         case .text: "Selected text, then the page, then the clipboard"
-        case .parakeet, .openRouterSTT: "Parakeet on this Mac or any OpenRouter model"
+        case .parakeet, .lapillus, .openRouterSTT: "Parakeet, Eastern Armenian or OpenRouter"
         case .llm: "Rewrite, answer or translate with your instructions"
         case .route: "Jev picks the model and prompt for each request"
         case .branch: "Jev picks a branch; each runs its own steps"
@@ -207,7 +208,7 @@ struct StepPicker: View {
             return context.branch != nil ? line + Text("starts with ") + gives : Text("first step · starts the pipeline")
         }
         let name: String = switch previous {
-        case .parakeet, .openRouterSTT: previous.chip
+        case .parakeet, .lapillus, .openRouterSTT: previous.chip
         default: previous.pickerName
         }
         let after = line + Text("after ") + Text(name).foregroundColor(previous.tint)

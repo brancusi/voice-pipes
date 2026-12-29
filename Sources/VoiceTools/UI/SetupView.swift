@@ -1,3 +1,4 @@
+import VoicePipesCore
 import SwiftUI
 
 /// Permissions, connections, models and updates in one place: cards of log-style rows (OK, INFO, WARN, FAIL).
@@ -151,7 +152,7 @@ struct SetupView: View {
                 ModelRow(name: "Parakeet v3", detail: "transcription · \(ModelDownloads.Model.parakeet.sizeLabel)", state: parakeetState,
                          load: app.parakeetState == .loading || app.parakeetState == .ready ? nil : { Task { await app.prepareParakeet() } },
                          download: app.parakeetState == .loading ? ModelDownloads.shared.status[.parakeet] ?? .init(total: ModelDownloads.Model.parakeet.totalBytes) : nil)
-                ForEach(LocalVoiceEngine.allCases) { engine in
+                ForEach([LocalVoiceEngine.pocket, .supertonic]) { engine in
                     Hairline()
                     let state = app.localVoiceStates[engine] ?? .notLoaded
                     ModelRow(name: engine.label, detail: "speech · \(engine.voices.count) voices · \(ModelDownloads.Model(engine).sizeLabel)",
@@ -160,6 +161,7 @@ struct SetupView: View {
                              download: state == .loading ? ModelDownloads.shared.status[.init(engine)] ?? .init(total: ModelDownloads.Model(engine).totalBytes) : nil)
                 }
             }
+            LanguageCatalog(app: app)
         }
     }
 
@@ -719,5 +721,101 @@ private struct KeyCaptureButton: View {
         monitor = nil
         if recording { app.hotkeysSuspended = false }
         recording = false
+    }
+}
+
+private struct LanguageCatalog: View {
+    let app: AppState
+    @State private var status: [CatalogModel: String] = [:]
+    @State private var custom: [CustomModel] = []
+    @State private var source = ""
+    @State private var adapter = "catalog"
+    @State private var message = ""
+    @State private var installing = false
+
+    private func refresh() async {
+        let snapshot = await Task.detached(priority: .utility) {
+            (Dictionary(uniqueKeysWithValues: CatalogModel.allCases.map { ($0, $0.status) }), CustomModel.installed)
+        }.value
+        status = snapshot.0
+        custom = snapshot.1
+    }
+
+    private func install(_ input: String, mode: String) {
+        installing = true
+        message = "Preparing model…"
+        Task {
+            defer { installing = false }
+            do {
+                if let kind = CustomModel.Adapter(rawValue: mode) {
+                    let item = try await Task.detached { try CustomModel.install(input, adapter: kind) }.value
+                    message = "Imported · " + item.name + " · Experimental"
+                } else {
+                    let model = try CatalogModel.resolve(input)
+                    switch model {
+                    case .lapillus: try await app.prepareLapillus()
+                    case .gor: try await LocalVoices.shared.prepare(.gor)
+                    }
+                    message = ""
+                }
+                source = ""
+            } catch { message = error.localizedDescription }
+            await refresh()
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionLabel("Supported languages")
+                Spacer()
+                Button("Check files") { Task { await refresh() } }.disabled(installing)
+            }
+            ForEach(Set(CatalogModel.allCases.map(\.language)).sorted(), id: \.self) { language in
+                Card {
+                    Text(language).font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    ForEach(CatalogModel.allCases.filter { $0.language == language }, id: \.self) { model in
+                        Hairline()
+                        row(model)
+                    }
+                }
+            }
+            Text("Verified means all model files match the tested SHA-256 checksums.")
+                .font(VPFont.caption).foregroundStyle(Palette.fgMuted)
+            ForEach(custom) { item in
+                Text("Experimental · " + item.name + " · " + item.id).font(VPFont.caption).textSelection(.enabled)
+            }
+            HStack {
+                Picker("Source", selection: $adapter) {
+                    Text("Catalog").tag("catalog")
+                    Text("Try Piper").tag("piper")
+                    Text("Try Lapillus").tag("lapillus")
+                }.labelsHidden().frame(width: 135)
+                TextField(adapter == "piper" ? "Hugging Face .onnx link or local file path" :
+                          "Repository URL, name or local folder", text: $source).textFieldStyle(.roundedBorder)
+                Button(adapter == "catalog" ? "Install" : "Try model") {
+                    install(source.trimmingCharacters(in: .whitespacesAndNewlines), mode: adapter)
+                }.disabled(installing || source.isEmpty)
+            }
+            if adapter != "catalog" {
+                Text("Experimental · Use only sources you trust. Compatible files may still give poor results.")
+                    .font(VPFont.caption).foregroundStyle(Palette.orange)
+            }
+            if !message.isEmpty { Text(message).font(VPFont.caption).textSelection(.enabled) }
+        }.padding(.top, 12).task { await refresh() }
+    }
+
+    private func row(_ model: CatalogModel) -> some View {
+        let download: ModelDownloads.Model = model == .gor ? .gor : .lapillus
+        let state = model == .gor ? app.localVoiceStates[.gor] ?? .notLoaded : app.lapillusState
+        let check = status[model] ?? "Checking…"
+        let result: (Check.Level, String) = switch state {
+        case .failed(let error): (.problem, error)
+        case .loading: (.info, "Loading…")
+        default: check == "Verified" ? (.ok, check) : (check == "Verification failed" ? .problem : .info, check)
+        }
+        return ModelRow(name: model.name, detail: model.task + " · " + download.sizeLabel + (model == .gor ? " + Piper" : ""),
+                        state: result, load: installing || state == .ready || state == .loading ? nil :
+                        { install(model.rawValue, mode: "catalog") }, download: ModelDownloads.shared.status[download])
     }
 }

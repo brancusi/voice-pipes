@@ -1,3 +1,4 @@
+import VoicePipesCore
 import SwiftUI
 
 private struct AppInputKey: EnvironmentKey {

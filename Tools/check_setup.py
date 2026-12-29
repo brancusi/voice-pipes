@@ -15,7 +15,7 @@ SKILL = Path("skills/voice-pipes/SKILL.md")
 
 def check(home):
     home.mkdir()
-    env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(home), PATH="/usr/bin:/bin")
+    env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(home), VP_MODEL_HOME=str(home / "models"), PATH="/usr/bin:/bin")
 
     def run(*cmd, status=0):
         result = subprocess.run(cmd, env=env, cwd=home, capture_output=True, text=True, timeout=15)
@@ -35,6 +35,42 @@ def check(home):
     for flags in [("--apps-dir",), ("--version", "../bad"), ("--bin-dir", "--no-skill"), ("--unknown",)]:
         run("/bin/bash", INSTALLER, *flags, status=2)
     print("✓ setup --check stays offline, installer options and version")
+
+    catalog = {m["id"]: m for m in cli("models", "local")["models"]}
+    assert catalog["lapillus"]["task"] == "transcription" and catalog["gor"]["task"] == "speech"
+    for model in catalog.values():
+        assert model["locale"] == "hy-AM" and model["status"] == "Available"
+        manifest = cli("models", "show", model["id"])
+        assert len(manifest["revision"]) == 40 and len(manifest["files"]) >= 2
+        assert all(len(f["sha256"]) == 64 for f in manifest["files"])
+    damaged = home / "models" / "gor" / cli("models", "show", "gor")["revision"] / "v3"
+    damaged.mkdir(parents=True)
+    (damaged / "hy_AM-gor-medium.onnx").write_bytes(b"corrupt")
+    assert cli("models", "show", "gor")["status"] == "Verification failed"
+    assert cli("models", "install", "gor", status=2)["error"]["code"] == "install_failed"
+    assert cli("voices", "--model", "gor")["voices"][0]["id"] == "gor"
+    for url in ("https://example.org/untrusted", catalog["gor"]["url"] + "/../other", "file:///tmp/model"):
+        assert cli("models", "install", url, status=2)["error"]["code"] == "install_failed"
+        assert cli("models", "install", url, "--try", "lapillus", status=2)["error"]["code"] == "install_failed"
+    assert cli("models", "install", damaged / "hy_AM-gor-medium.onnx", "--try", "piper", status=2)["error"]["code"] == "install_failed"
+    assert cli("models", "local")["custom"] == []
+    config = home / "armenian.toml"
+    config.write_text('''
+[[track]]
+id = "armenian"
+name = "Armenian"
+[[track.step]]
+type = "microphone"
+[[track.step]]
+type = "transcribe"
+model = "lapillus"
+[[track.step]]
+type = "speak"
+model = "gor"
+voice = "gor"
+''')
+    assert cli("config", "check", config)["issues"] == []
+    print("✓ offline Armenian catalog, URL validation, transcription and playback track")
 
     folder = home / "my tools"
     first = cli("install", "--dir", folder)

@@ -2,7 +2,7 @@
 title: "config.toml"
 headline: "the config file"
 nav: "Config file"
-description: "Tracks, hotkeys and settings live in ~/.config/voice-pipes/config.toml, the vocabulary in vocabulary.toml. The format, every block including Branch, the microphone, archive, reading and agent settings, checking and reloading, backups and secrets. Matches Voice Pipes 1.26.0."
+description: "Tracks, hotkeys and settings live in ~/.config/voice-pipes/config.toml, the vocabulary in vocabulary.toml. The format, every block including Branch, the microphone, archive, reading and agent settings, checking and reloading, backups and secrets. Matches Voice Pipes 1.27.1."
 order: 4
 ---
 
@@ -15,7 +15,7 @@ Everything you build in Voice Pipes is in two plain-text files you can edit, ver
 | `config.schema.json`, `vocabulary.schema.json` | Editors such as VS Code with Even Better TOML can check the files as you type. The schema includes `[settings.agents]` and the reading keys and global shortcuts. Run `vp config check` for the app’s own validation. |
 | `backups/` | Earlier versions of both files |
 
-This page matches Voice Pipes **1.26.0**. `config.toml` is the app's setup, one to one: every track, block, branch
+This page matches Voice Pipes **1.27.1**. `config.toml` is the app's setup, one to one: every track, block, branch
 and hotkey the app's window shows is in it, with the [settings](#settings). Keys and secrets never are.
 
 The path is always `~/.config/voice-pipes`, whatever `XDG_CONFIG_HOME` says: the app is started by launchd, which
@@ -89,7 +89,7 @@ Inputs give audio or text, `transcribe` turns audio into text, and the rest take
 | --- | --- | --- |
 | `microphone` | `input`: `"system"` (whatever macOS uses) or a mic's name from `vp inputs`. Leave it out to use [`input` in settings](#settings) | nothing → audio |
 | `text` | `sources`: any of `"selection"`, `"page"`, `"clipboard"`, `"previous-clipboard"`; the first with text wins. Add step's **Selected text** is `["selection"]` (your clipboard is left as it was) and **Clipboard** is `["clipboard"]` | nothing → text |
-| `transcribe` | `model`: `"parakeet"` (on this Mac) or an OpenRouter id. Parakeet only: `mode` = `on-release`, `pause-chunks` or `streaming`, and `pause_ms` = 300–1200 for `pause-chunks` | audio → text |
+| `transcribe` | `model`: `"parakeet"` or `"lapillus"` (Eastern Armenian on this Mac, macOS 15+) or an OpenRouter id. Parakeet only: `mode` = `on-release`, `pause-chunks` or `streaming`, and `pause_ms` = 300–1200 for `pause-chunks` | audio → text |
 | `fix-words` | Uses vocabulary.toml, on this Mac | text → text |
 | `llm` | `model` (an OpenRouter id), `prompt` (`{{input}}` places the text; without it the text is the user message), `on_failure` = `pass-through` or `stop`, `vocabulary` = `true` (the default) or `false` ([your vocabulary in prompts](#your-vocabulary-in-llm-prompts)) | text → text |
 | `route` | `[[track.step.route]]` entries, each with `name`, `when`, `model`, `prompt` and optionally `vocabulary`. Jev picks one route by its `when`; without a Jev key the first route answers | text → text |
@@ -98,7 +98,7 @@ Inputs give audio or text, `transcribe` turns audio into text, and the rest take
 | `template` | `template = "…{{input}}…"` | text → text |
 | `paste` | `restore_clipboard = true` or `false`. Pastes at the cursor | text → text |
 | `copy` | Leaves the text on the clipboard | text → text |
-| `speak` | `model` = `pocket`, `supertonic`, `macos` or an OpenRouter speech model; `voice` (see `vp voices --model <model>`); `speed` = 0.6–2.0 | text → nothing |
+| `speak` | `model` = `pocket`, `supertonic`, `gor`, `piper` (experimental), `macos` or an OpenRouter speech model; `voice` (see `vp voices --model <model>`); `speed` = 0.6–2.0 | text → nothing |
 | `show-hud` | Shows the text at the bottom of the screen | text → text |
 | `teleprompter` | `countdown` = 0–10 s (default 3), `folder` (default `"~/Movies/Voiceovers"`), `format` = `"wav"` (24-bit) or `"m4a"` (Apple Lossless), `output` = `"timings"` (the JSON [`vp record-vo`](/docs/cli#vp-record-vo) writes), `"transcript"` or `"audio"` (the take's path), `input` as for `microphone`. Shows the text as a script, records you reading it, and waits for you to keep the take (Esc cancels and stops the track) | text → text |
 | `save-audio` | `folder` (default `"~/Music/Voice Pipes"`), `format` = `"wav"` (24-bit), `"flac"`, `"m4a"` (AAC) or `"mp3"` (needs LAME or ffmpeg installed), `output` = `"audio"` (passes the recording on, so `transcribe` can follow) or `"path"` (the file's path). Saves the microphone's recording, mono at the mic's own rate, named after the track and the time | audio → audio (or text) |
@@ -203,7 +203,7 @@ Sort by **Best value** (quality for the price; the default), **Quality**, **Spee
 remembered for each kind of model, and the models on your Mac stay on top in every sort. Tags say what a model can
 do (such as multilingual, voice cloning, vision, or rate-limited for a free tier). Click a model for a sentence on what it's good at, then
 **Use**. These are estimates and your own measurements, not a benchmark of every model. In config.toml a model is
-just its id: `model = "anthropic/claude-haiku-4.5"`, or `parakeet`, `pocket`, `supertonic` and `macos`.
+just its id: `model = "anthropic/claude-haiku-4.5"`, or `parakeet`, `lapillus`, `pocket`, `supertonic`, `gor` and `macos`.
 
 ## Settings
 

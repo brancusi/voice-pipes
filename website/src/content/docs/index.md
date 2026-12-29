@@ -8,7 +8,7 @@ order: 0
 Voice Pipes is a Mac menu bar app that runs **tracks**: hotkey-triggered pipelines of blocks that transcribe, fix
 your words, ask a model, branch on what the text is, paste, speak or call your own endpoint. These docs cover the
 [menu bar panel](/docs/menu-bar), installation, the `vp` command-line tool, config files, reading aloud and
-the skill for coding agents. They match Voice Pipes **1.26.0**.
+the skill for coding agents. They match Voice Pipes **1.27.1**.
 
 ## Get started
 

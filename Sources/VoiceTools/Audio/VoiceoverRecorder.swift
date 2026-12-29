@@ -1,3 +1,4 @@
+import VoicePipesCore
 @preconcurrency import AVFoundation
 
 /// Records a voiceover take at the microphone's own rate, mono (the channel that carries sound), untouched: what's written to the

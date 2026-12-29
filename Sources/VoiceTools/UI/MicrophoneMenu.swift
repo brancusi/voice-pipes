@@ -1,3 +1,4 @@
+import VoicePipesCore
 import SwiftUI
 
 /// Both the menu bar tooltip and the panel show the app default at rest and the actual device during a take.

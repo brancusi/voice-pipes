@@ -116,7 +116,7 @@ filter (names and descriptions), ↑↓ and Return to add, Esc to close. Drag a 
 |---|---|---|
 | **Microphone** | — → audio | Records the default input at 16 kHz mono. Must be first. |
 | **Text** | — → text | Uses the first source that has text: **Selected text** (via Accessibility, falling back to a ⌘C round trip for apps like Chrome), **Current page** (the focused window's web content), **Clipboard**, **Previous clipboard**. The ⌘C fallback puts your clipboard back afterwards. Add step also offers **Selected text** and **Clipboard** on their own: the same block with just that source ticked. |
-| **Transcribe** | audio → text | One block, one model list: **Parakeet v3 on this Mac** or any OpenRouter transcription model. Parakeet has a **Mode** — *On release* (default, most accurate), *Chunk at pauses*, *Streaming*. |
+| **Transcribe** | audio → text | One block, one model list: **Parakeet v3** or **Lapillus v2** on this Mac, or any OpenRouter transcription model. Parakeet has a **Mode** — *On release* (default, most accurate), *Chunk at pauses*, *Streaming*. |
 | **Fix words** | text → text | Instant find-and-replace from your **Vocabulary** (below). |
 | **LLM** | text → text | Any OpenRouter language model with your instructions. `{{input}}` in the instructions places the text (the **Insert {{input}}** button under the field puts it at the cursor; drag the field's bottom edge to make it taller, and it remembers the height); otherwise the text is sent as the user message. Your Vocabulary is added as a glossary; set **Vocabulary** to **Off** to leave it out (a strong model usually spells names right anyway), or put `{{vocabulary}}` in the instructions to place the list exactly where you want it. **If this step fails**: pass the input through, or stop. |
 | **Route · Jev** | text → text | Jev reads the text and picks one of your **routes** (about 0.3 s); that route's model answers with that route's instructions, like an LLM step. Each route has a name, a **Use when…** description (what Jev chooses by), a model, instructions and its own **Vocabulary** setting, like an LLM step. Starts with *quick* (Claude Haiku 4.5), *web* (Perplexity Sonar) and *deep* (Claude Sonnet 5.5). The HUD and Activity show the pick, e.g. `Jev 260 ms → web 100% · sonar`. Without a Jev key, the first route answers. |
@@ -125,7 +125,7 @@ filter (names and descriptions), ↑↓ and Return to add, Esc to close. Drag a 
 | **Text template** | text → text | `{{input}}` / `{{input_json}}` substitution (buttons under the field insert either at the cursor). |
 | **Paste at cursor** | text → text | Waits for you to release the shortcut, sends ⌘V and optionally restores your clipboard. If dictation loses its destination, the text goes to the clipboard and the HUD says **COPIED**. |
 | **Copy to clipboard** | text → text | Leaves the text on the clipboard. |
-| **Speak** | text → — | One block, one model list: **Pocket TTS** or **Supertonic-3** on this Mac, **macOS voices**, or any OpenRouter speech model; then a voice (each with ▶ preview) and a speed. Long text is read in passages. |
+| **Speak** | text → — | One block, one model list: **Pocket TTS**, **Gor** or **Supertonic-3** on this Mac, **macOS voices**, or any OpenRouter speech model; then a voice (each with ▶ preview) and a speed. Long text is read in passages. |
 | **Show in HUD** | text → text | Shows the text for a few seconds. |
 | **Teleprompter** | text → text | Shows the text as a script in a large panel, counts down, and records you reading it while the script follows your voice (transcribed on this Mac). Then **R** retakes (or click a sentence to record again from there), **Space** plays the take back, **Return** keeps it, **Esc** cancels (which stops the track). `[3]`-style markers in the text are hidden and timed. Saves the take untouched (WAV 24-bit or Apple Lossless, at the mic's rate) in **Folder** with a `.timings.json` beside it, and **passes on** the timings JSON, the transcript or the file's path. `vp record-vo` runs the same thing from the command line. |
 | **Save audio** | audio → audio | Saves what the microphone recorded as **WAV** (24-bit), **FLAC** (lossless, about half the size), **M4A** (AAC, small) or **MP3**, mono at the mic's own rate, in **Folder** (default `~/Music/Voice Pipes`), named after the track and the time. It **passes on** the audio, so Transcribe can follow and you keep both the file and the words, or the file's path as text. Microphone + Save audio on its own is a quick recorder. MP3 needs LAME or ffmpeg installed (`brew install lame`), since macOS has no MP3 encoder. |
@@ -159,6 +159,17 @@ Voice Pipes prepares the models used by enabled tracks at launch. Other models d
 | Parakeet v3 | transcription | ~483 MB | ~50–150 ms after you stop speaking |
 | Pocket TTS | speech | ~530 MB | Streams: first sound in ~20 ms. 26 voices. CC-BY-4.0 (Kyutai). |
 | Supertonic-3 | speech | ~169 MB + voices | ~80× faster than real time. 10 voices (Female/Male 1–5). OpenRAIL++. |
+| Lapillus v2 | transcription | ~503 MB | Eastern Armenian on release, macOS 15+. |
+| Gor | speech | ~64 MB + Piper | Armenian. Install uv once before setup. |
+
+You can paste a supported Hugging Face repository URL into **Setup → On this Mac** and click **Install**.
+Run `vp models local` to see the supported links. For example, `vp models install gor` fetches and verifies
+the pinned Gor files and prepares a private Piper environment. Choose Gor in a Speak block to use it.
+
+In **Supported languages**, click **Check files** to check the local model files against the signed catalog.
+Only matching installations show **Verified**. Choose **Try Piper** for a local 22,050 Hz ONNX voice or Hugging Face file URL,
+or **Try Lapillus** for a compatible Core ML folder or repository. Use only trusted sources. Imports remain experimental
+and appear in the track editor without changing existing tracks.
 
 ## Vocabulary and Fix words
 
@@ -336,7 +347,7 @@ window is open. About shows the version, your first few hotkeys, **Release notes
   masked preview and its length, until you click **Save** or press Return. **Revert** or Esc drops it. If the
   Keychain refuses a key, the reason shows in red under the field and the key stays there to try again. **Remove key** deletes it. OpenRouter's model list and **Reload models** sit here too. Jev
   is used by Route and Branch steps and vocabulary training.
-- **On this Mac** — status of Parakeet, Pocket TTS and Supertonic-3, with **Load now**.
+- **On this Mac** — status of local transcription and speech models, with **Load now**.
 - **Microphone** — **Input**: which mic tracks record from, *System* (follows macOS's input) or a mic by name.
   A track can record from another mic: open its **Microphone** block and pick one (*App default* follows this
   setting). A named mic that isn't plugged in records from the system input until it's back. **Keep the microphone ready**: *Always* (the default), *After use* (5 minutes after each take)

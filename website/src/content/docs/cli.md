@@ -1,7 +1,7 @@
 ---
 title: "The vp command"
 nav: "CLI reference"
-description: "Every vp command with its options, inputs, outputs and errors, how vp talks to the app, and TOON and JSON output. Matches Voice Pipes 1.26.0."
+description: "Every vp command with its options, inputs, outputs and errors, how vp talks to the app, and TOON and JSON output. Matches Voice Pipes 1.27.1."
 order: 3
 ---
 
@@ -9,7 +9,7 @@ order: 3
 manage the config, vocabulary, keys and history. It is built to be driven by agents as well as people: compact
 output, next-step hints, errors on stdout, and no prompts. Not installed yet? See [Install](/docs/install).
 
-This page matches Voice Pipes **1.26.0**. On your Mac, `vp help` lists the commands and `vp <command> --help` shows
+This page matches Voice Pipes **1.27.1**. On your Mac, `vp help` lists the commands and `vp <command> --help` shows
 one command's usage and flags.
 
 ## At a glance
@@ -91,7 +91,7 @@ vp --version
 ```
 
 ```text
-version: 1.26.0
+version: 1.27.1
 ```
 
 ## Errors and exit codes
@@ -297,11 +297,11 @@ want both actions and have an [OpenRouter key](/setup#openrouter).
 ### vp say
 
 ```sh
-vp say "…" [--model pocket|supertonic|macos|<openrouter-id>] [--voice <id>] [--speed 0.6–2.0]
+vp say "…" [--session <id>] [--model pocket|supertonic|gor|piper|macos|<openrouter-id>] [--voice <id>] [--speed 0.6–2.0]
 ```
 
 Speaks text and returns when the reading ends, printing what was said, the `model` and `ms`. The default model is
-Pocket TTS on your Mac. `supertonic` is the other on-device model, `macos` uses the system voices, and an OpenRouter
+Pocket TTS on your Mac. `supertonic` and `gor` (Armenian) also run locally, `macos` uses the system voices, and an OpenRouter
 speech model id (for example `provider/model`) uses your OpenRouter key and is paid. `--speed` runs from 0.6 to 2.0
 (default 1.0). `vp voices --model <model>` lists the voices.
 
@@ -409,7 +409,7 @@ and `markers`.
 ### vp listen
 
 ```sh
-vp listen [--max <seconds>] [--silence <seconds>] [--model parakeet|<openrouter-id>]
+vp listen [--max <seconds>] [--silence <seconds>] [--model parakeet|lapillus|<openrouter-id>]
 ```
 
 Records from the microphone until you stop talking, then prints the transcript (`text`), the length of the
@@ -433,7 +433,7 @@ vp ask "Should I deploy to staging or production?"
 ### vp transcribe
 
 ```sh
-vp transcribe <audio-file> [--model parakeet|<openrouter-id>]
+vp transcribe <audio-file> [--model parakeet|lapillus|<openrouter-id>]
 ```
 
 Transcribes any audio file macOS can read (WAV, M4A, MP3, AIFF and so on), on your Mac with Parakeet by default.
@@ -443,7 +443,7 @@ Prints `text`, `seconds` of audio and `ms`. The file never leaves the Mac unless
 
 ```text
 # Stop speaking, recording or a run that's processing; answers stopped: true or false
-vp stop
+vp stop [--session <id>]
 
 # Pause reading aloud
 vp pause
@@ -632,12 +632,24 @@ checked as a vocabulary file. See [config.toml](/docs/config) for the format.
 ### vp models
 
 ```sh
+vp models local
+vp models show <id>
+vp models install <name-or-url>
+vp models install <path-or-url> --try piper|lapillus
 vp models [--capability text|transcription|speech] [--search <text>] [--limit <n>]
 ```
 
+Use `vp models local` to see supported languages and Hugging Face repositories. A Verified result requires all installed files
+to match the tested hashes listed by `vp models show <id>`. Use `--try` only with trusted sources. A Piper .onnx link
+or file with adjacent .onnx.json (22,050 Hz) or a compatible Lapillus v2 Core ML folder or repository can be imported as
+Experimental. Select the returned ID with `vp say --model piper --voice <id>` or `vp transcribe <file> --model <id>`. Install a pinned revision with its URL or
+short name, for example `vp models install lapillus` (Eastern Armenian, macOS 15+) or `vp models install gor`
+(Armenian speech, requires uv for setup). Use the short name in tracks. Pass a unique session ID to
+`vp say` and `vp stop` to stop only that reading.
+
 OpenRouter models you can pick for a block, with prices: `id`, `name`, `price` (20 unless `--limit`;
-`--capability` defaults to `text`). It also names what runs on this Mac for that job (`on_this_mac`): Parakeet for
-transcription; Pocket TTS, Supertonic and macOS voices for speech.
+`--capability` defaults to `text`). It also names what runs on this Mac for that job (`on_this_mac`): Parakeet and Lapillus for
+transcription, and Pocket TTS, Supertonic, Gor and macOS voices for speech.
 
 ### vp inputs
 
@@ -656,7 +668,7 @@ over the app default. See [config.toml](/docs/config#settings).
 ### vp voices
 
 ```sh
-vp voices [--model pocket|supertonic|macos|<openrouter-id>]
+vp voices [--model pocket|supertonic|gor|piper|macos|<openrouter-id>]
 ```
 
 The voices for a speech model (default `pocket`): `id`, `name` and which is the `default`.

@@ -1,3 +1,4 @@
+import VoicePipesCore
 import Foundation
 
 /// A track is a named pipeline: one or more triggers start it, and its steps run in order,
@@ -124,6 +125,7 @@ enum StepKind: Codable, Hashable {
     // Transcribe (audio -> text)
     /// `mode` is optional so tracks saved before it existed still load (nil = on release).
     case parakeet(chunkOnPauseMs: Int, mode: ParakeetMode?)
+    case lapillus(custom: String?)
     case openRouterSTT(model: String)
 
     // Transform (text -> text)
@@ -159,7 +161,7 @@ enum StepKind: Codable, Hashable {
     var input: DataKind {
         switch self {
         case .microphone, .text: .none
-        case .parakeet, .openRouterSTT, .saveAudio: .audio
+        case .parakeet, .lapillus, .openRouterSTT, .saveAudio: .audio
         case .llm, .route, .branch, .http, .template, .fixWords, .paste, .copy, .speak, .openRouterSpeech, .localSpeech, .showHUD,
              .teleprompter: .text
         }
@@ -168,7 +170,7 @@ enum StepKind: Codable, Hashable {
     var output: DataKind {
         switch self {
         case .microphone: .audio
-        case .text, .parakeet, .openRouterSTT, .llm, .route, .http, .template, .fixWords: .text
+        case .text, .parakeet, .lapillus, .openRouterSTT, .llm, .route, .http, .template, .fixWords: .text
         // Outputs pass their text through so a track can, e.g., paste and then POST.
         case .paste, .copy, .showHUD, .teleprompter: .text
         case .speak, .openRouterSpeech, .localSpeech: .none
@@ -183,7 +185,7 @@ enum StepKind: Codable, Hashable {
     var category: String {
         switch self {
         case .microphone, .text: "Input"
-        case .parakeet, .openRouterSTT: "Transcribe"
+        case .parakeet, .lapillus, .openRouterSTT: "Transcribe"
         case .llm, .route, .branch, .http, .template, .fixWords: "Transform"
         case .paste, .copy, .speak, .openRouterSpeech, .localSpeech, .showHUD, .teleprompter, .saveAudio: "Output"
         }
@@ -193,6 +195,7 @@ enum StepKind: Codable, Hashable {
         switch self {
         case .microphone: "Microphone"
         case .text(let sources): sources.map(\.label).joined(separator: " → ")
+        case .lapillus(let custom): custom.map { "Experimental · " + $0 } ?? "Lapillus v2"
         case .parakeet(_, let mode):
             switch mode ?? .onRelease {
             case .onRelease: "Parakeet v3"
@@ -223,6 +226,7 @@ enum StepKind: Codable, Hashable {
         switch self {
         case .microphone: "Mic"
         case .text(let sources): sources.first?.label ?? "Text"
+        case .lapillus(let custom): custom == nil ? "Lapillus" : "Experimental"
         case .parakeet: "Parakeet"
         case .openRouterSTT(let model): model.split(separator: "/").last.map(String.init) ?? model
         case .llm(let model, _, _, _): model.split(separator: "/").last.map(String.init) ?? model
@@ -248,7 +252,7 @@ enum StepKind: Codable, Hashable {
     /// The block's name in the "Add step" menu: one Transcribe and one Speak block, whose model is picked inside.
     var blockTitle: String {
         switch self {
-        case .parakeet, .openRouterSTT: "Transcribe"
+        case .parakeet, .lapillus, .openRouterSTT: "Transcribe"
         case .speak, .openRouterSpeech, .localSpeech: "Speak"
         case .llm: "LLM · OpenRouter"
         case .route: "Route · Jev"
@@ -413,11 +417,15 @@ enum LocalVoiceEngine: String, Codable, CaseIterable, Identifiable {
     case pocket
     /// Supertonic-3: synthesizes a passage at ~80× real time; 31 languages.
     case supertonic
+    case gor
+    case piper
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .piper: "Piper · Experimental"
+        case .gor: "Gor · Armenian"
         case .pocket: "Pocket TTS"
         case .supertonic: "Supertonic-3"
         }
@@ -425,6 +433,8 @@ enum LocalVoiceEngine: String, Codable, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
+        case .piper: "Custom voice. Compatibility and quality have not been tested."
+        case .gor: "Armenian on this Mac using Piper. Install uv once before setup."
         case .pocket:
             "Streams on this Mac. The first sound starts in a few dozen milliseconds. Downloads about \(ModelDownloads.Model.pocket.sizeLabel) once. Check Kyutai’s license before commercial use."
         case .supertonic:
@@ -434,6 +444,8 @@ enum LocalVoiceEngine: String, Codable, CaseIterable, Identifiable {
 
     var voices: [String] {
         switch self {
+        case .piper: CustomModel.installed.filter { $0.adapter == .piper }.map(\.id)
+        case .gor: ["gor"]
         case .pocket:
             ["alba", "anna", "azelma", "bill_boerst", "caro_davy", "charles", "cosette", "eponine", "estelle", "eve",
              "fantine", "george", "giovanni", "jane", "javert", "jean", "juergen", "lola", "marius", "mary",
@@ -445,6 +457,8 @@ enum LocalVoiceEngine: String, Codable, CaseIterable, Identifiable {
 
     var defaultVoice: String {
         switch self {
+        case .piper: voices.first ?? ""
+        case .gor: "gor"
         case .pocket: "alba"
         case .supertonic: "F1"
         }
@@ -452,6 +466,8 @@ enum LocalVoiceEngine: String, Codable, CaseIterable, Identifiable {
 
     func voiceLabel(_ voice: String) -> String {
         switch self {
+        case .piper: CustomModel.installed.first { $0.id == voice }?.name ?? voice
+        case .gor: "Gor"
         case .pocket:
             voice.split(separator: "_").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
         case .supertonic:

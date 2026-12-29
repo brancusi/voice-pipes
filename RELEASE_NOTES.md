@@ -1,5 +1,14 @@
 Voice Pipes (formerly Voice Tools): a menu bar app that runs tracks, hotkey-triggered pipelines for dictation and read-aloud.
 
+**1.27.1**
+- Voice Pipes now shares its local recorder, silence detector, English and Eastern Armenian models through the VoicePipesCore Swift library. Existing tracks and shortcuts keep working.
+
+**1.27.0**
+- Check installed models against tested checksums by language. Try your own compatible Piper and Lapillus files separately as experimental models.
+- Dictate in Eastern Armenian with Lapillus v2 on macOS 15 or later. Listen to Armenian text with Gor. Both run on your Mac.
+- Install these models from Setup or use `vp models install` with a supported Hugging Face link. Gor needs uv during setup.
+- Apps can interrupt their own read-aloud sessions when you start speaking.
+
 **1.26.0**
 - **Choose your dictation shortcut during setup.** Keep Option–Space, or click **Change…** and press the keys you prefer. If you already have a shortcut, setup shows it.
 - **See when practice worked.** Dictate a sentence in the welcome window. Once your words appear, a checkmark confirms you’re ready to use Voice Pipes.

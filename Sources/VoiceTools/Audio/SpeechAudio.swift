@@ -1,3 +1,4 @@
+import VoicePipesCore
 import Foundation
 
 /// Turns whatever a speech provider sends back into data `AVAudioPlayer` can play. Containers (MP3, WAV, AAC,

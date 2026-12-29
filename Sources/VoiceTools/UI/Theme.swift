@@ -258,7 +258,7 @@ extension StepKind {
         switch self {
         case .microphone: "mic"
         case .text: "text.cursor"
-        case .parakeet: "bolt"
+        case .lapillus, .parakeet: "bolt"
         case .openRouterSTT: "waveform"
         case .llm: "sparkles"
         case .route: "arrow.triangle.turn.up.right.diamond"

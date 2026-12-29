@@ -1,8 +1,6 @@
 # Architecture
 
-A single SwiftUI menu bar app (`LSUIElement`) built with SwiftPM, no Xcode project. Two dependencies:
-[FluidAudio](https://github.com/FluidInference/FluidAudio) (on-device Parakeet ASR and TTS models on the Neural
-Engine) and [Sparkle](https://sparkle-project.org) (self-updates).
+The Swift package builds the VoiceTools menu bar executable and the [VoicePipesCore library](voice-pipes-core.md). The library uses FluidAudio and native macOS frameworks. Sparkle and TOMLDecoder stay in the app target.
 
 ## Code map
 
@@ -20,9 +18,9 @@ Engine) and [Sparkle](https://sparkle-project.org) (self-updates).
 | | `App/DictationSetup.swift`, `UI/Onboarding.swift` | One readiness report for the welcome window, agent API and `vp setup`. The Accessibility helper provides a draggable bundle URL. |
 | Engine | `Pipeline/AppState.swift` | The runtime: hotkey registration, trigger semantics, mic capture, step execution, checks. |
 | Hotkeys | `Hotkeys/HotkeyManager.swift` | Carbon `RegisterEventHotKey` (press *and* release events, no Accessibility needed). |
-| Audio | `Audio/AudioRecorder.swift`, `Audio/HALInput.swift` | Input-only HAL unit on the mic → 16 kHz mono Float32; `AudioInputs` lists mics by name; one recorder per mic in use (`AppState.recorders`), each kept open between takes with a 0.5 s preroll (`MicReadiness`); `cut()` for back-to-back takes; WAV encoder. |
-| | `Audio/ParakeetService.swift` | Parakeet v3 load/transcribe; `LiveTranscriber` protocol with `ChunkedTranscriber` and `StreamingTranscriber`. |
-| | `Audio/PauseChunker.swift` | Splits live audio at pauses (pure logic). |
+| Audio | `Sources/VoicePipesCore/AudioRecorder.swift`, `Sources/VoicePipesCore/HALInput.swift` | Input-only HAL unit on the mic → 16 kHz mono Float32; `AudioInputs` lists mics by name; one recorder per mic in use (`AppState.recorders`), each kept open between takes with a 0.5 s preroll (`MicReadiness`); `cut()` for back-to-back takes; WAV encoder. |
+| | `Sources/VoicePipesCore/ParakeetService.swift` | Parakeet v3 load/transcribe; `LiveTranscriber` protocol with `ChunkedTranscriber` and `StreamingTranscriber`. |
+| | `Sources/VoicePipesCore/PauseChunker.swift` | Splits live audio at pauses (pure logic). |
 | | `Audio/LocalVoices.swift` | Pocket TTS and Supertonic-3: lazy load, streaming synthesis, Supertonic voice downloads. |
 | | `Audio/VocabularyTrainer.swift` | Audio augmentation + transcription to collect mishearings. |
 | Services | `Services/OpenRouterClient.swift` | Transcription (multipart), chat completions, speech (MP3), key validation, connection pre-warm. |

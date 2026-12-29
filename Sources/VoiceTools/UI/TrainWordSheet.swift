@@ -1,3 +1,4 @@
+import VoicePipesCore
 import SwiftUI
 
 /// Record a word several times back to back, run every variation through Parakeet, have Jev judge which

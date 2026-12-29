@@ -1,3 +1,4 @@
+import VoicePipesCore
 import FluidAudio
 import Foundation
 import Observation
@@ -12,11 +13,14 @@ final class ModelDownloads {
     static let shared = ModelDownloads()
 
     enum Model: String, CaseIterable {
-        case parakeet, pocket, supertonic
+        case parakeet, lapillus, gor, piper, pocket, supertonic
 
         /// What a full download weighs (measured from FluidAudio's folders), the bar's 100%.
         var totalBytes: Int64 {
             switch self {
+            case .lapillus: CatalogModel.lapillus.size
+            case .piper: 0
+            case .gor: CatalogModel.gor.size
             case .parakeet: 483_257_242
             case .pocket: 529_604_738
             case .supertonic: 168_688_140
@@ -30,6 +34,9 @@ final class ModelDownloads {
         var folder: URL {
             let home = FileManager.default.homeDirectoryForCurrentUser
             switch self {
+            case .lapillus: return CatalogModel.lapillus.root
+            case .piper: return CustomModel.root
+            case .gor: return CatalogModel.gor.root
             case .parakeet: return AsrModels.defaultCacheDirectory(for: .v3)
             case .pocket: return home.appendingPathComponent(".cache/fluidaudio/Models/pocket-tts", isDirectory: true)
             case .supertonic: return home.appendingPathComponent(".cache/fluidaudio/Models/supertonic-3", isDirectory: true)
@@ -38,6 +45,8 @@ final class ModelDownloads {
 
         init(_ engine: LocalVoiceEngine) {
             switch engine {
+            case .piper: self = .piper
+            case .gor: self = .gor
             case .pocket: self = .pocket
             case .supertonic: self = .supertonic
             }

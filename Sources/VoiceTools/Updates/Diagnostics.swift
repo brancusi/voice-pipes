@@ -1,3 +1,4 @@
+import VoicePipesCore
 import AVFoundation
 import AppKit
 import ApplicationServices
@@ -78,6 +79,11 @@ enum Diagnostics {
             case .notLoaded: checks.append(Check(level: .info, title: "Parakeet v3", detail: "Loads on first use"))
             case .failed(let error): checks.append(Check(level: .problem, title: "Parakeet v3 failed", detail: error))
             }
+        }
+
+        if steps.contains(where: { if case .lapillus(nil) = $0 { true } else { false } }) {
+            let (level, detail) = SetupView.modelState(app.lapillusState)
+            checks.append(Check(level: level, title: "Lapillus v2", detail: detail))
         }
 
         let localEngines = Set(steps.compactMap { kind -> LocalVoiceEngine? in

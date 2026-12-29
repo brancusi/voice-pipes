@@ -1,3 +1,4 @@
+import VoicePipesCore
 import AppKit
 import Foundation
 
@@ -18,8 +19,8 @@ enum VPCommands {
         CommandSpec(name: "run", usage: "vp run <id> [--text \"…\" | piped text] [--max <s>] [--silence <s>]",
                     summary: "Run a track: text starts at its first text block; a mic track records until you stop talking",
                     values: ["text", "max", "silence"], handler: runTrack),
-        CommandSpec(name: "say", usage: "vp say \"…\" [--model pocket|supertonic|macos|<openrouter-id>] [--voice <id>] [--speed 0.6–2.0]",
-                    summary: "Speak text aloud", values: ["model", "voice", "speed", "text"], handler: say),
+        CommandSpec(name: "say", usage: "vp say \"…\" [--model pocket|supertonic|gor|piper|macos|<openrouter-id>] [--voice <id>] [--speed 0.6–2.0] [--session <id>]",
+                    summary: "Speak text aloud", values: ["model", "voice", "speed", "text", "session"], handler: say),
         CommandSpec(name: "play", usage: "vp play <audio-file> [--transcript <file>] [--speed 0.6–2.0]",
                     summary: "Play an audio file with its transcript in the read-along card", values: ["transcript", "speed"], handler: play),
         CommandSpec(name: "record-vo", usage: "vp record-vo --script <file|-> --out <take.wav|.m4a> [--countdown 3] [--title \"…\"] [--note \"…\"] [--input <mic>]",
@@ -36,15 +37,18 @@ enum VPCommands {
                     handler: { _, out in out.emit(Out(any: try AppClient.request("reading", ["action": "previous"], launch: false))) }),
         CommandSpec(name: "reading", usage: "vp reading [keys always|hover|click|never | click-away keep-reading|stop | key <action> <key>… | shortcut <action> <combo>|none]",
                     summary: "How readings are steered from the keyboard: when the HUD takes the keys, and which keys", handler: reading),
-        CommandSpec(name: "stop", usage: "vp stop", summary: "Stop speaking or recording", handler: { _, out in try simple("stop", out) }),
+        CommandSpec(name: "stop", usage: "vp stop [--session <id>]", summary: "Stop speaking or recording", values: ["session"], handler: { parsed, out in
+                        let args = parsed["session"].map { ["session": $0] } ?? [:]
+                        out.emit(Out(any: try AppClient.request("stop", args)))
+                    }),
         CommandSpec(name: "pause", usage: "vp pause", summary: "Pause reading aloud", handler: { _, out in try simple("pause", out) }),
         CommandSpec(name: "resume", usage: "vp resume", summary: "Resume reading aloud", handler: { _, out in try simple("resume", out) }),
-        CommandSpec(name: "listen", usage: "vp listen [--max <s>] [--silence <s>] [--model parakeet|<openrouter-id>]",
+        CommandSpec(name: "listen", usage: "vp listen [--max <s>] [--silence <s>] [--model parakeet|lapillus|<openrouter-id>]",
                     summary: "Record until you stop talking, then print the transcript", values: ["max", "silence", "model"], handler: listen),
         CommandSpec(name: "ask", usage: "vp ask \"<question>\" [--max <s>] [--silence <s>] [--voice <id>] [--voice-model <m>] [--listen-model <m>]",
                     summary: "Speak a question, then record and print the spoken answer",
                     values: ["max", "silence", "voice", "voice-model", "listen-model", "speed"], handler: ask),
-        CommandSpec(name: "transcribe", usage: "vp transcribe <audio-file> [--model parakeet|<openrouter-id>]",
+        CommandSpec(name: "transcribe", usage: "vp transcribe <audio-file> [--model parakeet|lapillus|<openrouter-id>]",
                     summary: "Transcribe an audio file (on this Mac by default)", values: ["model"], handler: transcribe),
         CommandSpec(name: "history", usage: "vp history [show <n> | usage | export | archive [--to <folder>]] [--limit <n> | --all] [--track <id>] [--search <text>] [--since 30m|2h|3d]",
                     summary: "Every run ever and its log: what was said, each step, Jev's picks, tokens and cost", values: ["limit", "track", "search", "since", "to"], switches: ["all"], handler: history),
@@ -52,11 +56,11 @@ enum VPCommands {
                     summary: "The words Fix words corrects", values: ["heard"], switches: ["exact"], handler: vocab),
         CommandSpec(name: "config", usage: "vp config [check [file] | schema [vocabulary] | backups | restore <n> | reload | open | path]",
                     summary: "config.toml: check, schema, backups, reload", handler: config),
-        CommandSpec(name: "models", usage: "vp models [--capability text|transcription|speech] [--search <text>] [--limit <n>]",
-                    summary: "OpenRouter models for a job, with prices", values: ["capability", "search", "limit"], handler: models),
+        CommandSpec(name: "models", usage: "vp models [local | install <name-or-url> | show <id>] [--try piper|lapillus] [--capability text|transcription|speech] [--search <text>] [--limit <n>]",
+                    summary: "List or install local models, or browse OpenRouter", values: ["capability", "search", "limit", "try"], handler: models),
         CommandSpec(name: "inputs", usage: "vp inputs", summary: "Microphones on this Mac, by the names config.toml's `input` takes",
                     handler: inputs),
-        CommandSpec(name: "voices", usage: "vp voices [--model pocket|supertonic|macos|<openrouter-id>]", summary: "Voices for a speech model",
+        CommandSpec(name: "voices", usage: "vp voices [--model pocket|supertonic|gor|piper|macos|<openrouter-id>]", summary: "Voices for a speech model",
                     values: ["model"], handler: voices),
         CommandSpec(name: "auth", usage: "vp auth [login openrouter [--headless | --code <code>] | set <provider> [--key <key> | piped] | remove <provider>]",
                     summary: "Provider keys (kept in the Keychain): OpenRouter, TypeSafe Jev", values: ["key", "code"], switches: ["headless"], handler: auth),
@@ -276,6 +280,7 @@ enum VPCommands {
         if let model = parsed["model"] { args["model"] = model }
         if let voice = parsed["voice"] { args["voice"] = voice }
         if let speed = try parsed.double("speed") { args["speed"] = speed }
+        if let session = parsed["session"] { args["session"] = session }
         let data = try AppClient.request("say", args)
         out.emit(.object([("said", .string(out.trim(text, 120))), ("model", .string(data["model"] as? String ?? "")), ("ms", .int(data["ms"] as? Int ?? 0))]),
                  help: ["vp voices --model <model>   (other voices)"])
@@ -626,6 +631,51 @@ enum VPCommands {
     // MARK: Models and voices
 
     static func models(_ parsed: Parsed, _ out: Output) throws {
+        if parsed.positionals == ["local"] {
+            let rows: [[Out]] = CatalogModel.allCases.map { model in
+                [.string(model.rawValue), .string(model.language), .string(model.locale), .string(model.task),
+                 .string(model.status), .string("https://huggingface.co/" + model.repository),
+                 .int(Int((Double(model.size) / 1_000_000).rounded()))]
+            }
+            let custom: [[Out]] = CustomModel.installed.map {
+                [.string($0.id), .string($0.name), .string($0.adapter.rawValue), .string("Experimental")]
+            }
+            out.emit(.object([
+                ("models", .table(["id", "language", "locale", "task", "status", "url", "MB"], rows)),
+                ("custom", .table(["id", "name", "adapter", "status"], custom))
+            ]), help: ["vp models install <name-or-url>", "vp models show <id>", "vp models install <source> --try piper|lapillus"])
+            return
+        }
+        if parsed.positionals.count == 2, parsed.positionals.first == "show",
+           let model = CatalogModel(rawValue: parsed.positionals[1]) {
+            let files: [[Out]] = model.files.map { [.string($0.path), .int(Int($0.bytes)), .string($0.sha256)] }
+            out.emit(.object([("model", .string(model.name)), ("language", .string(model.language)),
+                              ("status", .string(model.status)), ("revision", .string(model.revision)),
+                              ("files", .table(["path", "bytes", "sha256"], files))]))
+            return
+        }
+        if !parsed.positionals.isEmpty {
+            guard parsed.positionals.count == 2, parsed.positionals[0] == "install" else {
+                throw UsageError("bad_usage", "Use vp models local, show <id> or install <name-or-url>.")
+            }
+            do {
+                if let requested = parsed["try"] {
+                    guard let adapter = CustomModel.Adapter(rawValue: requested) else {
+                        throw LocalModelFailure("Use --try piper or --try lapillus.")
+                    }
+                    let item = try CustomModel.install(parsed.positionals[1], adapter: adapter)
+                    out.emit(.object([("installed", .string(item.id)), ("status", .string("Experimental"))]),
+                             help: [adapter == .piper ? "vp say --model piper --voice " + item.id + " …" :
+                                    "vp transcribe <file> --model " + item.id])
+                    return
+                }
+                let model = try CatalogModel.resolve(parsed.positionals[1])
+                try model.install()
+                out.emit(.object([("installed", .string(model.rawValue)), ("revision", .string(model.revision)),
+                                  ("status", .string("Verified"))]))
+            } catch { throw UsageError("install_failed", error.localizedDescription) }
+            return
+        }
         let capability = parsed["capability"] ?? "text"
         guard ["text", "transcription", "speech"].contains(capability) else { throw UsageError("bad_value", "--capability is text, transcription or speech.") }
         let data = try AppClient.request("models", ["capability": capability])
@@ -637,7 +687,7 @@ enum VPCommands {
         out.emit(.object([
             ("count", .string("\(min(limit, list.count)) of \(list.count)")),
             ("models", .table(["id", "name", "price"], list.prefix(limit).map { [.string($0["id"] as? String ?? ""), .string($0["name"] as? String ?? ""), .string($0["price"] as? String ?? "")] })),
-            ("on_this_mac", .string(capability == "transcription" ? "parakeet" : capability == "speech" ? "pocket, supertonic, macos" : "none")),
+            ("on_this_mac", .string(capability == "transcription" ? "parakeet, lapillus" : capability == "speech" ? "pocket, supertonic, gor, macos" : "none")),
         ]), help: ["vp models --capability \(capability) --search <text>"])
     }
 
@@ -677,8 +727,7 @@ enum VPCommands {
     static func voices(_ parsed: Parsed, _ out: Output) throws {
         let model = parsed["model"] ?? "pocket"
         let list: [[String: Any]]
-        if model == "pocket" || model == "supertonic" {
-            let engine: LocalVoiceEngine = model == "pocket" ? .pocket : .supertonic
+        if let engine = LocalVoiceEngine(rawValue: model) {
             list = engine.voices.map { ["id": $0, "name": engine.voiceLabel($0), "default": $0 == engine.defaultVoice] }
         } else {
             list = (try AppClient.request("voices", ["model": model]))["voices"] as? [[String: Any]] ?? []

@@ -1,3 +1,4 @@
+import VoicePipesCore
 import AppKit
 @preconcurrency import AVFoundation
 import Foundation
@@ -73,7 +74,7 @@ struct VocabularyTrainer {
         }
         var voices: [Voice] = []
         if useVoices {
-            voices = LocalVoiceEngine.allCases.flatMap { engine in engine.voices.map { Voice.local(engine, $0) } }
+            voices = LocalVoiceEngine.allCases.filter { $0 != .gor && $0 != .piper }.flatMap { engine in engine.voices.map { Voice.local(engine, $0) } }
             voices += await MainActor.run { Self.macVoices().map(Voice.macos) }
         }
         // Each voice reads two of the sentences.

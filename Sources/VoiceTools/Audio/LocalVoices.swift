@@ -1,3 +1,4 @@
+import VoicePipesCore
 import FluidAudio
 import Foundation
 
@@ -37,11 +38,15 @@ actor LocalVoices {
     }
 
     private func performLoad(_ engine: LocalVoiceEngine) async throws {
+        if engine == .piper { set(engine, .ready); return }
         set(engine, .loading)
         await MainActor.run { ModelDownloads.shared.track(.init(engine)) }
         defer { Task { @MainActor in ModelDownloads.shared.finish(.init(engine)) } }
         do {
             switch engine {
+            case .piper: break
+            case .gor:
+                try await Task.detached(priority: .utility) { try CatalogModel.gor.install() }.value
             case .pocket:
                 let manager = PocketTtsManager()
                 try await manager.initialize()
@@ -63,6 +68,7 @@ actor LocalVoices {
 
     nonisolated static func sampleRate(_ engine: LocalVoiceEngine) -> Double {
         switch engine {
+        case .gor, .piper: 22_050
         case .pocket: 24_000
         case .supertonic: Double(Supertonic3Constants.sampleRate)
         }
@@ -72,6 +78,17 @@ actor LocalVoices {
     func stream(_ engine: LocalVoiceEngine, text: String, voice: String) async throws -> AsyncThrowingStream<[Float], Error> {
         try await prepare(engine)
         switch engine {
+        case .gor, .piper:
+            let samples = try await Task.detached {
+                if engine == .gor { return try Gor.samples(text) }
+                let model = try CustomModel.checked(voice, adapter: .piper)
+                return try Gor.samples(text, folder: model.folder, filename: "voice.onnx")
+            }.value
+            try Task.checkCancellation()
+            return AsyncThrowingStream { continuation in
+                continuation.yield(samples)
+                continuation.finish()
+            }
         case .pocket:
             guard let pocket else { throw LocalVoiceError.notLoaded(engine) }
             let frames = try await pocket.synthesizeStreaming(text: text, voice: voice)

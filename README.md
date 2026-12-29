@@ -101,3 +101,29 @@ MIT — see [LICENSE](LICENSE). Bundled dependencies and fonts keep their own li
 Voice Pipes downloads models for the enabled starters at launch and others on demand. No models are bundled. Parakeet TDT v3 (NVIDIA, CC-BY-4.0),
 Pocket TTS (Kyutai, CC-BY-4.0) and Supertonic-3 (OpenRAIL++), via [FluidAudio](https://github.com/FluidInference/FluidAudio)'s
 Core ML conversions. Check each licence before commercial use.
+
+### Eastern Armenian on Apple silicon
+
+In **Setup → On this Mac**, load Lapillus and Gor, or paste a supported Hugging Face repository URL and click **Install**. In a track, choose **Lapillus v2** for Transcribe (on release) or **Gor** for Speak. Both run locally. Any later HTTP or cloud steps still send their configured data.
+
+```sh
+vp models local
+vp models install https://huggingface.co/kuberstar-com/lapillus-v2-coreml
+vp models install gor
+vp transcribe recording.wav --model lapillus
+echo 'Բարև։ Ինչո՞վ կարող եմ օգնել ձեզ։' | vp say --model gor
+```
+
+Lapillus requires macOS 15+. Gor needs [uv](https://docs.astral.sh/uv/) for its one-time Python 3.12 and Piper setup. Allow roughly 1 GB of free space plus Python. Model files live in `~/Library/Application Support/VoiceTools/Models`. To repair a corrupt installation, quit the app, move the affected model folder aside and repeat the install. **Supported languages** shows the tested catalog and checks the installed files. **Available** means a model is listed for download. **Verified** means every model file on this Mac matches the pinned hashes. **Verification failed** means files are missing or changed. Use **Check files** or `vp models show gor` to recheck. The signed manifest in `Sources/VoiceTools/Audio/SupportedModels.swift` records revisions, files and SHA-256 digests. Update those pins only after testing the model.
+
+### Trying your own models
+
+Use only sources you trust. In Setup select **Try Piper** or **Try Lapillus**, enter an absolute path or a Hugging Face link and click **Try model**. Imports stay separate under Custom. They carry an **Experimental** label and a local fingerprint to detect later changes. Quality may vary.
+
+- `vp models install /path/to/voice.onnx --try piper` accepts a 22,050 Hz Piper file with adjacent `.onnx.json`, or a Hugging Face link to the ONNX file. Choose Piper and the imported voice in Speak, or use `vp say --model piper --voice <custom-id> "Hello"`.
+- `vp models install /path/to/model --try lapillus` accepts a local folder or repository matching the Lapillus v2 Core ML layout and decoder. Choose it in Transcribe, or use `vp transcribe recording.wav --model <custom-id>`. Other architectures need additional adapters.
+
+A session ID passed to `vp say --session <id>` lets an app interrupt just its own playback with `vp stop --session <id>`.
+
+- [Lapillus v2](https://huggingface.co/kuberstar-com/lapillus-v2-coreml) by Davit Ghazaryan, derived from NVIDIA stt_hy_fastconformer_hybrid_large_pc, converted by KUBERSTAR. Unmodified weights, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [Gor v3](https://huggingface.co/davit312/piper-TTS-Armenian) by davit312 (GPL-2.0), run by [Piper](https://github.com/OHF-Voice/piper1-gpl) as a separate local process. Model and runtime are downloaded separately.

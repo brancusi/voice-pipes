@@ -1,3 +1,4 @@
+import VoicePipesCore
 import Foundation
 import Observation
 
@@ -278,7 +279,7 @@ final class TrackStore {
         var changed = false
         for i in tracks.indices where !tracks[i].steps.contains(where: { $0.kind == .fixWords }) {
             guard let index = tracks[i].steps.firstIndex(where: {
-                switch $0.kind { case .parakeet, .openRouterSTT: true; default: false }
+                switch $0.kind { case .parakeet, .lapillus, .openRouterSTT: true; default: false }
             }) else { continue }
             tracks[i].steps.insert(Step(kind: .fixWords), at: index + 1)
             changed = true

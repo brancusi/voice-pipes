@@ -345,7 +345,7 @@ final class Speaker: NSObject {
 
     func previewLocal(engine: LocalVoiceEngine, voice: String) async throws {
         let name = engine.voiceLabel(voice)
-        try await speakLocal("Hi, I'm \(name). This is how I'll sound reading to you.", engine: engine, voice: voice,
+        try await speakLocal(engine == .gor ? "Բարև։ Ես Գոռն եմ։ Ինչո՞վ կարող եմ օգնել ձեզ։" : "Hi, I'm \(name). This is how I'll sound reading to you.", engine: engine, voice: voice,
                              rate: 1, label: "Voice preview")
     }
 

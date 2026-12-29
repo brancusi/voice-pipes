@@ -8,11 +8,11 @@ import CoreAudio
 ///
 /// It delivers one channel: the one that carries sound. An interface can put its only mic on its second channel and
 /// send digital silence on the first (a MixPre-6 with the mic on input 2), so always taking the first recorded nothing.
-final class HALInput {
+package final class HALInput {
     /// The actual mic, including when a disconnected named input falls back to the system's.
-    let device: AudioInputs.Device
+    package let device: AudioInputs.Device
     /// What `onBuffer` gets: mono Float32 at the device's own rate (the HAL unit can't convert rates).
-    let format: AVAudioFormat
+    package let format: AVAudioFormat
     private let unit: AudioUnit
     /// The device's channels, as rendered.
     private let buffer: AVAudioPCMBuffer
@@ -24,7 +24,7 @@ final class HALInput {
     private let onBuffer: (AVAudioPCMBuffer) -> Void
     private var stopped = false
 
-    init(input: String, onBuffer: @escaping (AVAudioPCMBuffer) -> Void) throws {
+    package init(input: String, onBuffer: @escaping (AVAudioPCMBuffer) -> Void) throws {
         let permission = AVCaptureDevice.authorizationStatus(for: .audio)
         guard permission != .denied, permission != .restricted else { throw RecorderError.permission }
         guard let device = AudioInputs.resolve(input) else { throw RecorderError.noInput }
@@ -56,7 +56,7 @@ final class HALInput {
     deinit { stop() }
 
     /// Stops the device (synchronously: no callback runs after this returns) and releases the unit.
-    func stop() {
+    package func stop() {
         guard !stopped else { return }
         stopped = true
         AudioOutputUnitStop(unit)
@@ -155,13 +155,13 @@ private extension AudioInputs.Device {
 }
 
 /// Keep the cause and the next step short enough for one HUD line each.
-enum RecorderError: LocalizedError {
+package enum RecorderError: LocalizedError {
     case permission, noInput, unitUnavailable
     case format(String, UInt32, Double)
     case buffers(String)
     case coreAudio(String, String, OSStatus)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .permission: "Microphone access is blocked."
         case .noInput: "No microphone found."
@@ -175,7 +175,7 @@ enum RecorderError: LocalizedError {
         }
     }
 
-    var recoverySuggestion: String? {
+    package var recoverySuggestion: String? {
         switch self {
         case .permission: "Allow Voice Pipes in System Settings → Privacy & Security → Microphone."
         case .noInput: "Connect a mic or select one in System Settings → Sound → Input."

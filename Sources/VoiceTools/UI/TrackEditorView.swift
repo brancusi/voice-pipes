@@ -1,3 +1,4 @@
+import VoicePipesCore
 import AVFoundation
 import SwiftUI
 
@@ -535,7 +536,7 @@ private struct StepConfigView: View {
                     .font(VPFont.caption).foregroundStyle(Palette.fgMuted)
             }
 
-        case .openRouterSTT:
+        case .lapillus, .openRouterSTT:
             transcriptionPicker
 
         case .llm(let model, let prompt, let policy, let vocabulary):
@@ -755,7 +756,10 @@ private struct StepConfigView: View {
 
     static let parakeetOption = LocalModelOption(id: "local:parakeet", name: "Parakeet v3",
                                                  detail: "NVIDIA's model, on this Mac · about 50–150 ms after you stop")
+    static let lapillusOption = LocalModelOption(id: "local:lapillus", name: "Lapillus v2",
+                                                detail: "Eastern Armenian · on release · macOS 15+")
     static let speechOptions = [
+        LocalModelOption(id: "local:gor", name: "Gor", detail: "Armenian · Piper · requires uv for setup"),
         LocalModelOption(id: "local:pocket", name: "Pocket TTS", detail: "Streams as it speaks · first sound in ~20 ms · 26 voices"),
         LocalModelOption(id: "local:supertonic", name: "Supertonic-3", detail: "~80× faster than real time · small · 10 voices"),
         LocalModelOption(id: "local:macos", name: "macOS voices", detail: "The voices installed in System Settings"),
@@ -765,11 +769,19 @@ private struct StepConfigView: View {
     private var transcriptionPicker: some View {
         let selection = switch kind {
         case .openRouterSTT(let model): model
+        case .lapillus(let custom): "local:" + (custom ?? "lapillus")
         default: Self.parakeetOption.id
         }
+        let custom = CustomModel.installed.filter { $0.adapter == .lapillus }.map {
+            LocalModelOption(id: "local:" + $0.id, name: $0.name, detail: "Experimental · " + $0.id)
+        }
         return ConfigRow("Model") {
-            ModelPicker(capability: .transcription, selection: selection, local: [Self.parakeetOption]) { pick in
+            ModelPicker(capability: .transcription, selection: selection, local: [Self.parakeetOption, Self.lapillusOption] + custom) { pick in
                 switch pick {
+                case .local(let option) where option.id == Self.lapillusOption.id:
+                    kind = .lapillus(custom: nil)
+                case .local(let option) where option.id.hasPrefix("local:custom-"):
+                    kind = .lapillus(custom: String(option.id.dropFirst("local:".count)))
                 case .local:
                     if case .parakeet = kind { return }
                     kind = .parakeet(chunkOnPauseMs: 500, mode: .onRelease)
@@ -788,8 +800,12 @@ private struct StepConfigView: View {
         case .speak(_, let r): ("local:macos", r, nil)
         default: ("", 1, nil)
         }
+        var options = Self.speechOptions
+        if !LocalVoiceEngine.piper.voices.isEmpty {
+            options.append(LocalModelOption(id: "local:piper", name: "Piper", detail: "Experimental · your imported voices"))
+        }
         return ConfigRow("Model") {
-            ModelPicker(capability: .speech, selection: selection, local: Self.speechOptions) { pick in
+            ModelPicker(capability: .speech, selection: selection, local: options) { pick in
                 switch pick {
                 case .local(let option) where option.id == "local:macos":
                     kind = .speak(voiceID: nil, rate: rate)

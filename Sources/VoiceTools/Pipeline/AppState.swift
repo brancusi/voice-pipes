@@ -1,3 +1,4 @@
+import VoicePipesCore
 import AVFoundation
 import AppKit
 import ApplicationServices
@@ -48,6 +49,7 @@ struct ActiveRun {
     /// Total processing time, set when the run finishes.
     var totalMs: Int?
     var heldBy: String?
+    var playbackSession: String?
     /// Branch blocks (by step index): Jev's time, and the chosen branch's steps with their times, for History.
     var branchDetail: [Int: (jevMs: Int, steps: [RunRecord.StepTiming])] = [:]
     /// The run's log so far, saved with it in History.
@@ -99,6 +101,7 @@ final class AppState {
     let archive: DictationArchive
     /// The newest runs, newest first (all of them are on disk: `historyStore.database`).
     var history: [RunRecord] { historyStore.recent }
+    private(set) var lapillusState: LocalVoices.State = .notLoaded
     private(set) var parakeetState: ParakeetService.State = .notLoaded
     private(set) var localVoiceStates: [LocalVoiceEngine: LocalVoices.State] = [:]
     private(set) var unavailableCombos: [KeyCombo] = []
@@ -329,6 +332,12 @@ final class AppState {
             if case .localSpeech(let engine, _, _) = step.kind { engine } else { nil }
         })
         for engine in engines { Task { try? await LocalVoices.shared.prepare(engine) } }
+        if store.tracks.filter(\.enabled).flatMap(\.allSteps).contains(where: {
+            if case .lapillus(nil) = $0.kind { return true }
+            return false
+        }) {
+            Task { try? await prepareLapillus() }
+        }
         // Only ask from the setup window in response to a click. Relaunch respects "Not now".
         observeMicrophone()
         if usesParakeet {
@@ -344,6 +353,20 @@ final class AppState {
                 if case .parakeet = step.kind { return true }
                 return false
             }
+        }
+    }
+
+    func prepareLapillus() async throws {
+        if lapillusState == .ready { return }
+        lapillusState = .loading
+        ModelDownloads.shared.track(.lapillus)
+        defer { ModelDownloads.shared.finish(.lapillus); refreshChecks() }
+        do {
+            try await Lapillus.shared.prepare()
+            lapillusState = .ready
+        } catch {
+            lapillusState = .failed(error.localizedDescription)
+            throw error
         }
     }
 
@@ -531,6 +554,11 @@ final class AppState {
         if agentRecording || voiceover != nil { return }
         guard pressed else { return }
 
+        // A new push-to-talk request interrupts an app's read-aloud, including its first passage.
+        if run?.playbackSession != nil, case .microphone = track.steps.first?.kind {
+            speaker.clear()
+            stopProcessing()
+        }
         // Once: each press runs it again from the start (what it's reading stops; the new selection is read).
         if mode == .once, speakingTrack == trackID, speaker.state != .idle {
             speaker.clear()
@@ -900,7 +928,7 @@ final class AppState {
     static func logTitle(_ kind: StepKind) -> String {
         switch kind {
         case .openRouterSTT(let model): "Transcribe · \(model.split(separator: "/").last ?? "")"
-        case .parakeet: kind.title
+        case .parakeet, .lapillus: kind.title
         case .localSpeech(let engine, _, _): "Speak · \(engine.label)"
         case .openRouterSpeech(let model, _, _): "Speak · \(model.split(separator: "/").last ?? "")"
         case .speak: "Speak · macOS voice"
@@ -911,6 +939,7 @@ final class AppState {
     /// The id a model picker uses for the step's model (local models get "local:<name>").
     static func pickerID(_ kind: StepKind) -> String? {
         switch kind {
+        case .lapillus(let custom): "local:" + (custom ?? "lapillus")
         case .parakeet: "local:parakeet"
         case .openRouterSTT(let model), .llm(let model, _, _, _), .openRouterSpeech(let model, _, _): model
         case .localSpeech(let engine, _, _): "local:\(engine.rawValue)"
@@ -1000,7 +1029,7 @@ final class AppState {
     /// Runs on this Mac with no cloud call (logged as "on this Mac").
     static func runsOnThisMac(_ kind: StepKind) -> Bool {
         switch kind {
-        case .microphone, .text, .parakeet, .fixWords, .template, .paste, .copy, .speak, .localSpeech, .showHUD, .teleprompter,
+        case .microphone, .text, .parakeet, .lapillus, .fixWords, .template, .paste, .copy, .speak, .localSpeech, .showHUD, .teleprompter,
              .saveAudio: true
         case .openRouterSTT, .llm, .route, .branch, .http, .openRouterSpeech: false
         }
@@ -1061,6 +1090,12 @@ final class AppState {
                 if let text = await TextCapture.read(source) { return .text(text) }
             }
             throw PipelineError.noText
+
+        case .lapillus(let custom):
+            guard case .audio(let samples, _) = payload else { throw PipelineError.expected(.audio) }
+            if let custom { return .text(try await Lapillus(custom: custom).transcribe(samples)) }
+            try await prepareLapillus()
+            return .text(try await Lapillus.shared.transcribe(samples))
 
         case .parakeet:
             guard case .audio(let samples, _) = payload else { throw PipelineError.expected(.audio) }
@@ -1191,7 +1226,7 @@ final class AppState {
             let input = try text(of: payload)
             speakingTrack = track.id
             if owns(track) { run?.phase = .speaking }
-            defer { speakingTrack = nil }
+            defer { if speakingTrack == track.id { speakingTrack = nil } }
             try await speaker.speakLocal(input, engine: engine, voice: voice, rate: rate, label: track.name)
             return .none
 
@@ -1199,7 +1234,7 @@ final class AppState {
             let input = try text(of: payload)
             speakingTrack = track.id
             if owns(track) { run?.phase = .speaking }
-            defer { speakingTrack = nil }
+            defer { if speakingTrack == track.id { speakingTrack = nil } }
             try await speaker.speakCloud(input, model: model, voice: voice, rate: rate, label: track.name)
             return .none
 

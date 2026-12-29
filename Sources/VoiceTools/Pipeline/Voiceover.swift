@@ -1,3 +1,4 @@
+import VoicePipesCore
 import AppKit
 import Carbon.HIToolbox
 import FluidAudio

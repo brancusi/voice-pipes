@@ -1,3 +1,4 @@
+import VoicePipesCore
 import Foundation
 import TOMLDecoder
 
@@ -237,7 +238,7 @@ enum ConfigFile {
         ("selection", .selection), ("page", .page), ("clipboard", .clipboard), ("previous-clipboard", .previousClipboard),
     ]
     static let parakeetModes: [(String, ParakeetMode)] = [("on-release", .onRelease), ("pause-chunks", .pauseChunks), ("streaming", .streaming)]
-    static let localSpeechModels = ["pocket", "supertonic", "macos"]
+    static let localSpeechModels = ["pocket", "supertonic", "gor", "piper", "macos"]
 
     /// `fast-dictation` from "Fast dictation".
     static func slug(_ name: String) -> String {
@@ -485,7 +486,14 @@ enum ConfigFile {
         case "transcribe":
             known += ["model", "mode", "pause_ms"]
             let model = s.string("model") ?? "parakeet"
-            if model == "parakeet" {
+            if model == "lapillus" || model.hasPrefix("custom-") {
+                if s.raw("mode") != nil || s.raw("pause_ms") != nil { s.warning("mode", "Lapillus transcribes on release only") }
+                let custom = model == "lapillus" ? nil : model
+                if custom != nil && !CustomModel.installed.contains(where: { $0.id == model && $0.adapter == .lapillus }) {
+                    s.error("model", "Missing compatible custom transcription model. See vp models local.")
+                }
+                kind = .lapillus(custom: custom)
+            } else if model == "parakeet" {
                 let modeName = s.choice("mode", parakeetModes.map(\.0), default: "on-release") ?? "on-release"
                 var pause = s.int("pause_ms") ?? 500
                 if !(300...1200).contains(pause) {
@@ -496,7 +504,7 @@ enum ConfigFile {
             } else {
                 if s.raw("mode") != nil { s.warning("mode", "only applies to model = \"parakeet\"") }
                 if s.raw("pause_ms") != nil { s.warning("pause_ms", "only applies to model = \"parakeet\"") }
-                if !model.contains("/") { s.error("model", "'\(model)' should be \"parakeet\" or an OpenRouter model id like \"microsoft/mai-transcribe-2\"\(TableReader.suggestion(model, ["parakeet"]))") }
+                if !model.contains("/") { s.error("model", "'\(model)' should be parakeet, lapillus or an OpenRouter model id like \"microsoft/mai-transcribe-2\"\(TableReader.suggestion(model, ["parakeet"]))") }
                 kind = .openRouterSTT(model: model)
             }
         case "llm":
@@ -567,8 +575,8 @@ enum ConfigFile {
             }
             let voice = s.string("voice")
             switch model {
-            case "pocket", "supertonic":
-                let engine: LocalVoiceEngine = model == "pocket" ? .pocket : .supertonic
+            case "pocket", "supertonic", "gor", "piper":
+                let engine = LocalVoiceEngine(rawValue: model)!
                 let chosen = voice ?? engine.defaultVoice
                 if !engine.voices.contains(chosen) {
                     s.error("voice", "'\(chosen)' isn't a \(engine.label) voice; `vp voices --model \(model)` lists them\(TableReader.suggestion(chosen, engine.voices))")
@@ -578,7 +586,7 @@ enum ConfigFile {
                 kind = .speak(voiceID: voice, rate: speed)
             default:
                 if !model.contains("/") {
-                    s.error("model", "'\(model)' should be pocket, supertonic, macos or an OpenRouter model id\(TableReader.suggestion(model, localSpeechModels))")
+                    s.error("model", "'\(model)' should be pocket, supertonic, gor, macos or an OpenRouter model id\(TableReader.suggestion(model, localSpeechModels))")
                 }
                 kind = .openRouterSpeech(model: model, voice: voice ?? "", rate: speed)
             }
@@ -691,6 +699,9 @@ enum ConfigFile {
             add("type", quote("text"))
             add("sources", "[" + sources.map { s in quote(textSources.first { $0.1 == s }?.0 ?? "selection") }.joined(separator: ", ") + "]",
                 "the first that has text wins")
+        case .lapillus(let custom):
+            add("type", quote("transcribe"))
+            add("model", quote(custom ?? "lapillus"), "Local transcription")
         case .parakeet(let pause, let mode):
             add("type", quote("transcribe"))
             add("model", quote("parakeet"), "on this Mac; or an OpenRouter model id")
@@ -752,13 +763,13 @@ enum ConfigFile {
             add("type", quote("copy"))
         case .speak(let voiceID, let rate):
             add("type", quote("speak"))
-            add("model", quote("macos"), "pocket | supertonic | macos | an OpenRouter speech model")
+            add("model", quote("macos"), "pocket | supertonic | gor | piper | macos | an OpenRouter speech model")
             if let voiceID { add("voice", quote(voiceID)) }
             add("speed", number(rate), "0.6–2.0")
         case .localSpeech(let engine, let voice, let rate):
             add("type", quote("speak"))
-            add("model", quote(engine == .pocket ? "pocket" : "supertonic"), "pocket | supertonic | macos | an OpenRouter speech model")
-            add("voice", quote(voice), "`vp voices --model \(engine == .pocket ? "pocket" : "supertonic")` lists them")
+            add("model", quote(engine.rawValue), "pocket | supertonic | gor | piper | macos | an OpenRouter speech model")
+            add("voice", quote(voice), "`vp voices --model \(engine.rawValue)` lists them")
             add("speed", number(rate), "0.6–2.0")
         case .openRouterSpeech(let model, let voice, let rate):
             add("type", quote("speak"))
@@ -873,7 +884,7 @@ enum ConfigFile {
         #    microphone   input = "system" | a mic's name (`vp inputs`); default: [settings] input   — → audio
         #    text         sources = ["selection", "page", "clipboard",          — → text
         #                            "previous-clipboard"]  (first with text wins)
-        #    transcribe   model = "parakeet" (on this Mac) | an OpenRouter id   audio → text
+        #    transcribe   model = parakeet | lapillus (on this Mac) | an OpenRouter id   audio → text
         #                 mode = on-release | pause-chunks | streaming  (parakeet only)
         #                 pause_ms = 300–1200  (pause-chunks only)
         #    fix-words    your vocabulary.toml, instantly, on this Mac          text → text
@@ -895,7 +906,7 @@ enum ConfigFile {
         #    template     template = "…{{input}}…"                              text → text
         #    paste        restore_clipboard = true | false  (pastes at the cursor)            text → text
         #    copy         leaves the text on the clipboard                     text → text
-        #    speak        model = pocket | supertonic | macos | an OpenRouter speech model
+        #    speak        model = pocket | supertonic | gor | piper | macos | an OpenRouter speech model
         #                 voice = see `vp voices --model <model>` · speed = 0.6–2.0           text → —
         #    show-hud     shows the text at the bottom of the screen           text → text
         #    teleprompter records you reading a script · countdown = 0–10 seconds (default 3)

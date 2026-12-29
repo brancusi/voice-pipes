@@ -451,7 +451,7 @@ enum AgentsInstaller {
         ## Talk to the user
 
         - `vp say "Tests passed; 3 files changed."` speaks and waits until done. `--voice <id>` (`vp voices`),
-          `--model pocket|supertonic|macos|<openrouter-id>`, `--speed 0.6–2.0`. Pipe long text: `… | vp say`.
+          `--model pocket|supertonic|gor|macos|<openrouter-id>`, `--speed 0.6–2.0`. Pipe long text: `… | vp say`.
         - `vp ask "Deploy to staging or production?"` speaks the question, records the user's reply until they stop
           talking, and prints `answer:`. Ask this way only when the user has agreed to answer by voice.
           `--max 30` caps the recording; `--silence 1.2` is how long a pause ends it.
@@ -569,6 +569,9 @@ enum AgentsInstaller {
         7. Tell the user what you built in a sentence or two (and its hotkey), or read it aloud per their preference.
 
         Choosing blocks:
+        - Eastern Armenian on this Mac: `transcribe` with `model = "lapillus"` (macOS 15+, on release),
+          `speak` with `model = "gor"` (requires uv for setup). `vp models local` lists supported repositories.
+          Install with `vp models install <name-or-url>`. Use the short name in the track.
         - Voice in: `microphone` then `transcribe` (`model = "parakeet"` on this Mac, fast and private; or an
           OpenRouter id for cloud accuracy), usually `fix-words` next (their vocabulary). `microphone` takes
           `input = "<name>"` for a specific mic (`vp inputs`); without it, [settings] input.

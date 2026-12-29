@@ -4,7 +4,7 @@ import CoreAudio
 /// Whether the microphone stays open between takes ([settings] microphone). Starting a mic takes 150–550 ms
 /// (the Studio Display's ~430 ms is the slow one), and the first word was lost in that gap. An open mic starts a take
 /// at once and keeps the half second before the press. macOS shows its orange mic dot while it's open.
-enum MicReadiness: String, CaseIterable, Identifiable, Sendable {
+package enum MicReadiness: String, CaseIterable, Identifiable, Sendable {
     /// Open from launch.
     case always
     /// Open for a few minutes after each take; the first take after a quiet spell starts cold.
@@ -13,11 +13,11 @@ enum MicReadiness: String, CaseIterable, Identifiable, Sendable {
     case off
 
     /// How long `afterUse` keeps it open.
-    static let afterUseSeconds: TimeInterval = 300
+    package static let afterUseSeconds: TimeInterval = 300
 
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
-    var label: String {
+    package var label: String {
         switch self {
         case .always: "Always"
         case .afterUse: "After use"
@@ -25,7 +25,7 @@ enum MicReadiness: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var detail: String {
+    package var detail: String {
         switch self {
         case .always: "The microphone stays open for an instant start. A short buffer in memory lets each take include the half second before you pressed. macOS shows its orange microphone indicator while the mic is open."
         case .afterUse: "The microphone stays open for 5 minutes after each take, so the next one starts instantly. The first take after a quiet spell can miss its first half second."
@@ -35,24 +35,24 @@ enum MicReadiness: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// The Mac's microphones, by name (what config.toml and the pickers use; names survive reconnects and read well).
-enum AudioInputs {
+package enum AudioInputs {
     /// `input = "system"`: whatever macOS has as its input (System Settings → Sound), following it when it changes.
-    static let system = "system"
+    package static let system = "system"
 
-    struct Device: Hashable {
-        let id: AudioDeviceID
-        let name: String
-        let bluetooth: Bool
+    package struct Device: Hashable {
+        package let id: AudioDeviceID
+        package let name: String
+        package let bluetooth: Bool
     }
 
     /// Recorders and input pickers both follow hot-plugging and changes in Sound settings.
-    final class Observer {
+    package final class Observer {
         private static let addresses = [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice].map {
             AudioObjectPropertyAddress(mSelector: $0, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         }
         private let listener: AudioObjectPropertyListenerBlock
 
-        init(_ changed: @escaping () -> Void) {
+        package init(_ changed: @escaping () -> Void) {
             listener = { _, _ in changed() }
             for var address in Self.addresses {
                 AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
@@ -67,7 +67,7 @@ enum AudioInputs {
     }
 
     /// Every device that can record, in the order macOS lists them.
-    static func all() -> [Device] {
+    package static func all() -> [Device] {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
@@ -81,15 +81,15 @@ enum AudioInputs {
     }
 
     /// The device a setting means now: a named mic if it's connected, otherwise the system's input.
-    static func resolve(_ input: String) -> Device? {
+    package static func resolve(_ input: String) -> Device? {
         if input != system, let device = all().first(where: { $0.name == input }) { return device }
         return systemDevice()
     }
 
     /// Is a named mic connected? (`system` always is.)
-    static func isConnected(_ input: String) -> Bool { input == system || all().contains { $0.name == input } }
+    package static func isConnected(_ input: String) -> Bool { input == system || all().contains { $0.name == input } }
 
-    static func systemDevice() -> Device? {
+    package static func systemDevice() -> Device? {
         var id = AudioDeviceID(0)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal,
@@ -100,7 +100,7 @@ enum AudioInputs {
     }
 
     /// "System (MacBook Pro Microphone)", or the mic's own name.
-    static func label(_ input: String) -> String {
+    package static func label(_ input: String) -> String {
         guard input == system else { return isConnected(input) ? input : "\(input) (not connected)" }
         return systemDevice().map { "System (\($0.name))" } ?? "System"
     }
@@ -134,10 +134,10 @@ enum AudioInputs {
 /// Captures a microphone (`input`: the system's, or one by name) as 16 kHz mono Float32, the format Parakeet and the
 /// cloud STT want. Between takes it can keep the microphone open (`readiness`), holding the last half second for the
 /// next take.
-final class AudioRecorder: @unchecked Sendable {
-    static let sampleRate: Double = 16_000
+package final class AudioRecorder: @unchecked Sendable {
+    package static let sampleRate: Double = 16_000
     /// Audio from before the press that an open microphone adds to a take: you tend to start talking as you press.
-    static let prerollSeconds = 0.5
+    package static let prerollSeconds = 0.5
 
     /// The open microphone (nil when closed).
     private var mic: HALInput?
@@ -176,23 +176,23 @@ final class AudioRecorder: @unchecked Sendable {
     private static let silentLimit: TimeInterval = 0.75
 
     /// Called on the audio thread with each converted block of a take (the preroll first, on the caller's thread).
-    var onSamples: (@Sendable ([Float]) -> Void)?
+    package var onSamples: (@Sendable ([Float]) -> Void)?
     /// Normalized input level (0...1) for the HUD meter.
-    var onLevel: (@Sendable (Float) -> Void)?
+    package var onLevel: (@Sendable (Float) -> Void)?
     /// If start() didn't report a live mic, called once when it first hears sound.
     /// A Bluetooth headset sends ~0.5 s of digital silence while it switches to call mode
     /// (~0.8 s from the press for AirPods), and anything said before this is lost.
-    var onLive: (@Sendable () -> Void)?
+    package var onLive: (@Sendable () -> Void)?
 
     /// What happens between takes. Off for recorders other than the app's own; set on the main thread.
-    var readiness: MicReadiness = .off {
+    package var readiness: MicReadiness = .off {
         didSet { if readiness != oldValue { settle() } }
     }
 
     /// `AudioInputs.system` or a mic's name. A named mic that isn't connected records from the system's input.
-    let input: String
+    package let input: String
 
-    init(input: String = AudioInputs.system) {
+    package init(input: String = AudioInputs.system) {
         self.input = input
         deviceObserver = AudioInputs.Observer { [weak self] in self?.devicesChanged() }
     }
@@ -202,7 +202,7 @@ final class AudioRecorder: @unchecked Sendable {
     /// Returns true if the mic was already hearing when pressed. `keepOriginal` also keeps the take
     /// at the microphone's own rate for `takeOriginal()`.
     @discardableResult
-    func start(keepOriginal: Bool = false, onDevice: ((String?) -> Void)? = nil) throws -> Bool {
+    package func start(keepOriginal: Bool = false, onDevice: ((String?) -> Void)? = nil) throws -> Bool {
         coolDown?.cancel()
         coolDown = nil
         // An open microphone that's gone quiet (its device changed without telling the engine) is reopened, so this
@@ -230,7 +230,7 @@ final class AudioRecorder: @unchecked Sendable {
     }
 
     /// Returns what's been recorded since the last cut and keeps recording (for back-to-back takes).
-    func cut() -> [Float] {
+    package func cut() -> [Float] {
         lock.withLock {
             let taken = samples
             samples.removeAll(keepingCapacity: true)
@@ -241,7 +241,7 @@ final class AudioRecorder: @unchecked Sendable {
 
     /// The last take at the microphone's own rate (call after `stop()`), or nil if it changed rate partway through.
     /// Taking it frees it.
-    func takeOriginal() -> OriginalAudio? {
+    package func takeOriginal() -> OriginalAudio? {
         lock.withLock {
             defer { original = [] }
             guard let original, !original.isEmpty, originalRate > 0 else { return nil }
@@ -250,7 +250,7 @@ final class AudioRecorder: @unchecked Sendable {
     }
 
     /// Ends the take and returns everything recorded. The microphone stays open if `readiness` says so.
-    func stop() -> [Float] {
+    package func stop() -> [Float] {
         onDevice = nil
         let taken = lock.withLock {
             capturing = false
@@ -266,7 +266,7 @@ final class AudioRecorder: @unchecked Sendable {
     // MARK: Engine
 
     /// A device can return after restart() ran out of retries. Readiness only applies between takes.
-    func prepareIfNeeded() {
+    package func prepareIfNeeded() {
         guard !running, readiness == .always || lock.withLock({ capturing }) else { return }
         restart()
     }
@@ -452,15 +452,19 @@ final class AudioRecorder: @unchecked Sendable {
 }
 
 /// A take as the microphone delivered it: mono (the channel that carries sound), at its own rate.
-struct OriginalAudio: Sendable {
-    let samples: [Float]
-    let sampleRate: Double
-    var seconds: Double { Double(samples.count) / sampleRate }
+package struct OriginalAudio: Sendable {
+    package init(samples: [Float], sampleRate: Double) {
+        self.samples = samples
+        self.sampleRate = sampleRate
+    }
+    package let samples: [Float]
+    package let sampleRate: Double
+    package var seconds: Double { Double(samples.count) / sampleRate }
 }
 
-enum WAV {
+package enum WAV {
     /// Encodes 16 kHz mono float samples as a 16-bit PCM WAV file.
-    static func encode(_ samples: [Float], sampleRate: Int = 16_000) -> Data {
+    package static func encode(_ samples: [Float], sampleRate: Int = 16_000) -> Data {
         var data = Data(capacity: 44 + samples.count * 2)
         func append<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
         let byteCount = UInt32(samples.count * 2)

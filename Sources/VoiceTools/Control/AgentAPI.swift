@@ -1,3 +1,4 @@
+import VoicePipesCore
 import AppKit
 @preconcurrency import AVFoundation
 import Foundation
@@ -49,6 +50,17 @@ extension AppState {
         case "record-vo":
             reply.result(try await agentRecordVoiceover(args))
         case "stop":
+            if let session = args["session"] as? String, run?.playbackSession != session {
+                reply.result(["stopped": false])
+                return
+            }
+            if args["session"] != nil {
+                speaker.clear()
+                if run?.phase == .speaking { run = nil }
+                else { stopProcessing() }
+                reply.result(["stopped": true])
+                return
+            }
             let was = speaker.state != .idle || capture != nil || agentRecording || run?.phase == .processing || voiceover != nil
             if let voiceover { finishVoiceover(voiceover, accepted: false) }
             speaker.clear()
@@ -218,6 +230,12 @@ extension AppState {
             case .failed(let e): "failed: \(e)"
             }
         }
+        models["lapillus"] = switch lapillusState {
+        case .ready: "loaded"
+        case .loading: "loading"
+        case .notLoaded: "not loaded"
+        case .failed(let error): "failed: \(error)"
+        }
         let running: [String: Any] = run.map { ["track": $0.trackName, "phase": "\($0.phase)"] } ?? [:]
         return [
             "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
@@ -248,8 +266,8 @@ extension AppState {
 
     private func voicesData(model: String) -> [[String: Any]] {
         switch model {
-        case "pocket", "supertonic":
-            let engine: LocalVoiceEngine = model == "pocket" ? .pocket : .supertonic
+        case "pocket", "supertonic", "gor", "piper":
+            let engine = LocalVoiceEngine(rawValue: model)!
             return engine.voices.map { ["id": $0, "name": engine.voiceLabel($0), "default": $0 == engine.defaultVoice] }
         case "macos":
             return AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }
@@ -325,8 +343,8 @@ extension AppState {
         let voice = args["voice"] as? String
         let kind: StepKind
         switch model {
-        case "pocket", "supertonic":
-            let engine: LocalVoiceEngine = model == "pocket" ? .pocket : .supertonic
+        case "pocket", "supertonic", "gor", "piper":
+            let engine = LocalVoiceEngine(rawValue: model)!
             let chosen = voice ?? engine.defaultVoice
             guard engine.voices.contains(chosen) else {
                 throw AgentError("no_such_voice", "'\(chosen)' isn't a \(engine.label) voice.\(TableReader.suggestion(chosen, engine.voices))", hint: "vp voices --model \(model)")
@@ -335,14 +353,17 @@ extension AppState {
         case "macos":
             kind = .speak(voiceID: voice, rate: speed)
         default:
-            guard model.contains("/") else { throw AgentError("bad_model", "Use pocket, supertonic, macos or an OpenRouter speech model id.", hint: "vp models --capability speech") }
+            guard model.contains("/") else { throw AgentError("bad_model", "Use pocket, supertonic, gor, macos or an OpenRouter speech model id.", hint: "vp models --capability speech") }
             kind = .openRouterSpeech(model: model, voice: voice ?? "", rate: speed)
         }
         let track = Track(slug: "vp-say", name: "vp say", colorHex: "#C3A3D4", triggers: [], steps: [Step(kind: kind)])
         run = ActiveRun(trackID: track.id, trackName: track.name, colorHex: track.colorHex, stepTitles: [kind.title],
                         phase: .processing, currentStep: 0, stepMs: [nil], heldBy: "vp")
+        run?.playbackSession = args["session"] as? String
         let outcome = await runSteps(track, from: 0, payload: .text(text))
-        if let failure = outcome.failure { throw AgentError("speak_failed", failure) }
+        if let failure = outcome.failure, !(failure == "Stopped" && args["session"] != nil) {
+            throw AgentError("speak_failed", failure)
+        }
         return ["said": text, "model": model, "ms": outcome.totalMs]
     }
 
@@ -436,10 +457,22 @@ extension AppState {
         defer { if run?.trackID == listening { run = nil } }
         let model = args["model"] as? String ?? "parakeet"
         let t0 = Date()
-        let text = model == "parakeet"
-            ? try await parakeet.transcribe(samples)
-            : try await OpenRouterClient.shared.transcribe(wav: WAV.encode(samples), model: model)
+        let text = try await agentTranscript(samples, model: model)
         return ["text": text, "seconds": Double(samples.count) / AudioRecorder.sampleRate, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
+    }
+
+    private func agentTranscript(_ samples: [Float], model: String) async throws -> String {
+        switch model {
+        case "parakeet": return try await parakeet.transcribe(samples)
+        case let id where id.hasPrefix("custom-"):
+            return try await Lapillus(custom: id).transcribe(samples)
+        case "lapillus":
+            try await prepareLapillus()
+            return try await Lapillus.shared.transcribe(samples)
+        default:
+            guard model.contains("/") else { throw AgentError("bad_model", "Use parakeet, lapillus or an OpenRouter model id.") }
+            return try await OpenRouterClient.shared.transcribe(wav: WAV.encode(samples), model: model)
+        }
     }
 
     private func agentTranscribe(_ args: [String: Any]) async throws -> [String: Any] {
@@ -447,9 +480,7 @@ extension AppState {
         let samples = try AudioFileReader.samples(URL(fileURLWithPath: path))
         let model = args["model"] as? String ?? "parakeet"
         let t0 = Date()
-        let text = model == "parakeet"
-            ? try await parakeet.transcribe(samples)
-            : try await OpenRouterClient.shared.transcribe(wav: WAV.encode(samples), model: model)
+        let text = try await agentTranscript(samples, model: model)
         return ["text": text, "seconds": Double(samples.count) / AudioRecorder.sampleRate, "ms": Int(Date().timeIntervalSince(t0) * 1000)]
     }
 
@@ -707,27 +738,6 @@ extension AppState {
 extension Notification.Name {
     static let voicePipesOpenWindow = Notification.Name("VoicePipes.openWindow")
     static let voicePipesCheckForUpdates = Notification.Name("VoicePipes.checkForUpdates")
-}
-
-/// Decides when someone has finished speaking: speech (level above `speech`), then `silence` seconds below `quiet`.
-final class LevelGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private let silence: TimeInterval
-    private var lastLoud: Date?
-    private(set) var heardSpeech = false
-
-    init(silence: TimeInterval) { self.silence = silence }
-
-    func add(_ level: Float) {
-        lock.lock(); defer { lock.unlock() }
-        if level > 0.08 { heardSpeech = true; lastLoud = Date() }
-    }
-
-    var done: Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard heardSpeech, let lastLoud else { return false }
-        return Date().timeIntervalSince(lastLoud) > silence
-    }
 }
 
 struct AgentError: Error {

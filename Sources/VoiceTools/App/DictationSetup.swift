@@ -1,3 +1,4 @@
+import VoicePipesCore
 import ApplicationServices
 import AVFoundation
 import Foundation
